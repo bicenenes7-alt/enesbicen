@@ -294,7 +294,7 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
 :root{
   --bg:#000000;--surface:#0A0A0A;--surface-2:#141414;--ink:#FFFFFF;--ink-2:#9A9A9A;--line:#2A2A2A;
   --accent:#FFFFFF;--accent-ink:#000000;--accent-soft:#1C1C1C;
-  --up:#FFFFFF;--up-soft:#1C1C1C;--down:#E5303B;--down-soft:#2A0C0F;--down-ink:#FFFFFF;--flat:#9A9A9A;--flat-soft:#1C1C1C;--warn:#E9A9A0;--warn-soft:#2A1512;
+  --up:#4FC79A;--up-soft:#12342A;--down:#F04B55;--down-soft:#2A0C0F;--down-ink:#000000;--flat:#9A9A9A;--flat-soft:#1C1C1C;--warn:#E9A9A0;--warn-soft:#2A1512;
   --lv0:#FFD23F;--lv1:#FF9F1C;--lv2:#F25C1F;--lv3:#E5303B;--lv4:#B01420;
   --red:#E5303B;
   --font-display:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
@@ -713,7 +713,7 @@ h1{letter-spacing:.06em}
   var CAPS = { singlearmlatpulldown: 75, tricepspushdown: 75 };
   function capOf(ex) {
     var c = num(ex && ex.cap); if (c !== null && c > 0) return c;
-    return CAPS[normName(ex && ex.name).replace(/[^a-z0-9]/g, '')] || null;
+    return hasProgram() ? (CAPS[normName(ex && ex.name).replace(/[^a-z0-9]/g, '')] || null) : null;
   }
   function suggest(prevEx) {
     var st = exStats(prevEx); if (!st) return null;
@@ -1359,6 +1359,17 @@ h1{letter-spacing:.06em}
     push: { title: 'Push', ex: [['Incline Chest Press', 3], ['Pec Fly', 2], ['Overhead Press', 2], ['Lateral Raise', 3, 1], ['Reverse Fly', 2], ['Triceps Pushdown', 2], ['Overhead Triceps Extension', 2], ['Leg Extension', 2], ['Leg Press', 2]] },
     pull: { title: 'Pull', ex: [['Single Arm Lat Pulldown', 3], ['T-Bar Row', 2], ['Reverse Fly', 2], ['Shrug', 2], ['Incline Dumbbell Curl', 2], ['Preacher Curl', 3], ['Hammer Curl', 2], ['Crunch', 2]] }
   };
+  // Program kartı ve makine sınırları yalnızca kişinin kendi kayıtlarında bu programın antrenmanı varsa görünür.
+  function programKeysOf(item) { var k = nk(item[0]), a = [k].concat(ALIAS[k] || []); if (item[2]) a.push(k + 'r', k + 'l'); return a; }
+  function hasProgram() {
+    return state.sessions.some(function (s) {
+      if (s.example) return false;
+      var d = dayOfTitle(s.title); if (!d || !PROGRAM[d]) return false;
+      var keys = []; PROGRAM[d].ex.forEach(function (it) { keys = keys.concat(programKeysOf(it)); });
+      var n = 0; s.exercises.forEach(function (e) { if (keys.indexOf(nk(e.name)) >= 0) n++; });
+      return n >= 3;
+    });
+  }
   var CYCLE = ['u1', 'lower', 'u2', 'off', 'push', 'pull', 'off'];
   var CYCLE_LBL = { u1: 'Üst 1', lower: 'Alt', u2: 'Üst 2', off: 'Off', push: 'Push', pull: 'Pull' };
   // Programdaki ad -> kayıtlarında daha önce kullandığın yazımlar (ilerleme önerisi eşleşsin diye)
@@ -1407,6 +1418,7 @@ h1{letter-spacing:.06em}
     return { next: 'u1', last: null, lastDate: null, offs: 0 };
   }
   function programHtml() {
+    if (!hasProgram()) return '';
     var np = nextProgram(), keys = ['u1', 'lower', 'u2', 'push', 'pull'];
     var cyc = CYCLE.map(function (k) { return k === np.next ? '<b>' + CYCLE_LBL[k] + '</b>' : CYCLE_LBL[k]; }).join(' → ');
     var hint = np.last ? 'Son program antrenmanı: ' + CYCLE_LBL[np.last] + ' (' + esc(labelShort(np.lastDate)) + ').' + (np.offs ? ' Aradaki off günü: ' + np.offs + '.' : '') : 'Henüz program antrenmanı kaydın yok.';
