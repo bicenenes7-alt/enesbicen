@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Antrenman">
-<meta name="theme-color" content="#ECEFF3">
+<meta name="theme-color" content="#000000">
 <style>[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}</style>
 </head><body>
 <script>
@@ -292,25 +292,14 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
 <style>
 /* Düzen: günlük defter. Telefonda tarih şeridi + tek sütun editör; 900px üstünde solda antrenman listesi, sağda açık antrenman. */
 :root{
-  --bg:#ECEFF3;--surface:#FFFFFF;--surface-2:#F3F5F8;--ink:#11161B;--ink-2:#55616D;--line:#D6DCE3;
-  --accent:#2347C5;--accent-ink:#FFFFFF;--accent-soft:#E2E8FA;
-  --up:#0F7B55;--up-soft:#DCF2E9;--down:#B23E22;--down-soft:#F8E3DC;--down-ink:#FFFFFF;--flat:#5F6B77;--flat-soft:#E6EAEE;--warn:#8A5A00;--warn-soft:#FBEFD0;--lv0:#2E9A9A;--lv1:#6FA43A;--lv2:#D98A1F;--lv3:#C8402B;--lv4:#7A1D18;
+  --bg:#000000;--surface:#0A0A0A;--surface-2:#141414;--ink:#FFFFFF;--ink-2:#9A9A9A;--line:#2A2A2A;
+  --accent:#FFFFFF;--accent-ink:#000000;--accent-soft:#1C1C1C;
+  --up:#FFFFFF;--up-soft:#1C1C1C;--down:#E5303B;--down-soft:#2A0C0F;--down-ink:#FFFFFF;--flat:#9A9A9A;--flat-soft:#1C1C1C;--warn:#E9A9A0;--warn-soft:#2A1512;
+  --lv0:#FFD23F;--lv1:#FF9F1C;--lv2:#F25C1F;--lv3:#E5303B;--lv4:#B01420;
+  --red:#E5303B;
   --font-display:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
   --font-body:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   --r:6px;
-}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --bg:#0E1317;--surface:#161D23;--surface-2:#1D262E;--ink:#E7ECF0;--ink-2:#9BA8B4;--line:#2A353E;
-    --accent:#7B9AFF;--accent-ink:#0B1226;--accent-soft:#1A2750;
-    --up:#4FC79A;--up-soft:#12342A;--down:#F28D6E;--down-soft:#3A201A;--down-ink:#2A0E06;--flat:#9BA8B4;--flat-soft:#232D35;--warn:#E5B655;--warn-soft:#3A2D10;--lv0:#4FB8B8;--lv1:#8CC152;--lv2:#E9A23B;--lv3:#EE7A5C;--lv4:#C42B22;
-    color-scheme:dark;
-  }
-}
-:root[data-theme="dark"]{
-  --bg:#0E1317;--surface:#161D23;--surface-2:#1D262E;--ink:#E7ECF0;--ink-2:#9BA8B4;--line:#2A353E;
-  --accent:#7B9AFF;--accent-ink:#0B1226;--accent-soft:#1A2750;
-  --up:#4FC79A;--up-soft:#12342A;--down:#F28D6E;--down-soft:#3A201A;--down-ink:#2A0E06;--flat:#9BA8B4;--flat-soft:#232D35;--warn:#E5B655;--warn-soft:#3A2D10;--lv0:#4FB8B8;--lv1:#8CC152;--lv2:#E9A23B;--lv3:#EE7A5C;--lv4:#C42B22;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -513,6 +502,11 @@ td.wrap{white-space:normal;min-width:140px;max-width:320px;color:var(--ink-2)}
 td.acts{text-align:right}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* siyah-beyaz tema: kırmızı vurgular */
+.brand svg{color:var(--red)}
+.tab[aria-selected="true"]{background:var(--red);color:#fff}
+.chart .ln{stroke:var(--red)}
+h1{letter-spacing:.06em}
 </style>
 
 <div class="wrap">
