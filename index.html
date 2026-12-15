@@ -502,6 +502,15 @@ td.wrap{white-space:normal;min-width:140px;max-width:320px;color:var(--ink-2)}
 td.acts{text-align:right}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* set tamamlama geri bildirimi */
+.ex{position:relative}
+.fx-px{position:absolute;width:5px;height:5px;pointer-events:none;z-index:30;image-rendering:pixelated}
+.fx-ring{position:absolute;width:40px;height:40px;border:3px solid #fff;border-radius:50%;pointer-events:none;z-index:29}
+.fx-badge{position:absolute;z-index:32;pointer-events:none;font-family:var(--font-display);font-weight:800;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;line-height:1;border:3px solid #000}
+.fx-badge.kg{font-size:19px;padding:7px 11px;background:#FFD23F;color:#000;box-shadow:4px 4px 0 #E5303B}
+.fx-badge.rep{font-size:14px;padding:5px 9px;background:#fff;color:#000;box-shadow:3px 3px 0 #E5303B}
+.fx-char{position:absolute;z-index:31;pointer-events:none;width:96px;height:96px;image-rendering:pixelated;image-rendering:crisp-edges}
+.fx-live{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 /* hareket animasyonu */
 .ex-ic{flex:none;width:72px;height:72px;min-height:0;padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-right:2px}
 .ex-ic[hidden],.mv-big[hidden]{display:none}
@@ -1490,12 +1499,92 @@ h1{letter-spacing:.06em}
     state.range = b.dataset.range; renderProgress();
   });
 
+  /* ---------- set tamamlama geri bildirimi ---------- */
+  var reduceFx = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Rekor: yalnızca geçmişte kaydı olan harekette. Önce ağırlık, sonra aynı kiloda tekrar.
+  function recordOf(s, ei, si) {
+    var ex = s.exercises[ei], st = ex.sets[si], kg = num(st.kg), reps = num(st.reps);
+    if (kg === null || reps === null || kg <= 0 || reps <= 0) return null;
+    var key = lower(baseName(ex.name)); if (!key) return null;
+    var hist = [], cur = [];
+    state.sessions.forEach(function (x) {
+      if (x.example) return;
+      var prior = x.id !== s.id && (x.date || '') < (s.date || '');
+      if (!prior && x.id !== s.id) return;
+      x.exercises.forEach(function (e, ej) {
+        if (lower(baseName(e.name)) !== key) return;
+        e.sets.forEach(function (t, tj) {
+          if (x.id === s.id && ej === ei && tj === si) return;
+          var k = num(t.kg), r = num(t.reps);
+          if (t.done === false || k === null || r === null || k <= 0 || r <= 0) return;
+          (prior ? hist : cur).push({ kg: k, reps: r });
+        });
+      });
+    });
+    if (!hist.length) return null;
+    var all = hist.concat(cur), maxKg = Math.max.apply(null, all.map(function (t) { return t.kg; }));
+    var histMax = Math.max.apply(null, hist.map(function (t) { return t.kg; }));
+    if (kg > maxKg + 1e-9) return { type: 'kg', kg: kg };
+    if (Math.abs(kg - maxKg) < 1e-9 && Math.abs(kg - histMax) < 1e-9) {
+      var best = Math.max.apply(null, all.filter(function (t) { return Math.abs(t.kg - kg) < 1e-9; }).map(function (t) { return t.reps; }));
+      if (reps > best) return { type: 'reps', kg: kg, reps: reps };
+    }
+    return null;
+  }
+  function fxPos(host, el) { var a = el.getBoundingClientRect(), b = host.getBoundingClientRect(); return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, l: a.left - b.left, t: a.top - b.top, w: a.width, h: a.height }; }
+  function fxSparks(host, p, n, power, cols) {
+    for (var i = 0; i < n; i++) {
+      var d = document.createElement('div'); d.className = 'fx-px'; d.style.left = (p.x - 2) + 'px'; d.style.top = (p.y - 2) + 'px'; d.style.background = cols[i % cols.length];
+      host.appendChild(d);
+      var a = Math.random() * 6.283, v = 24 + Math.random() * power, dx = Math.cos(a) * v, dy = Math.sin(a) * v - 16;
+      var an = d.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + dx + 'px,' + (dy + 30) + 'px)', opacity: 0 }], { duration: 450 + Math.random() * 350, easing: 'steps(8)', fill: 'forwards' });
+      an.onfinish = (function (n) { return function () { n.remove(); }; })(d);
+    }
+  }
+  function fxBadge(host, cls, text, left, top, ms) {
+    var b = document.createElement('div'); b.className = 'fx-badge ' + cls; b.textContent = text; host.appendChild(b);
+    var w = b.offsetWidth; b.style.left = Math.max(6, Math.min(left - w / 2, host.clientWidth - w - 10)) + 'px'; b.style.top = Math.max(0, top) + 'px';
+    if (reduceFx) { setTimeout(function () { b.remove(); }, ms); return; }
+    var an = b.animate([{ transform: 'scale(2.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .18 }, { transform: 'scale(1)', opacity: 1, offset: .82 }, { transform: 'scale(1)', opacity: 0 }], { duration: ms, easing: 'steps(9)', fill: 'forwards' });
+    an.onfinish = function () { b.remove(); };
+  }
+  function celebrate(ei, si, rec) {
+    var btn = document.getElementById('e' + ei + 's' + si + 'c'); if (!btn) return;
+    var host = btn.closest('.ex'); if (!host) return;
+    var live = document.createElement('div'); live.className = 'fx-live'; live.setAttribute('role', 'status'); host.appendChild(live);
+    setTimeout(function () { live.remove(); }, 2500);
+    if (rec) live.textContent = rec.type === 'kg' ? 'Yeni ağırlık rekoru: ' + rec.kg + ' kg' : 'Yeni tekrar rekoru: ' + rec.kg + ' kg, ' + rec.reps + ' tekrar';
+    if (reduceFx && !rec) return;
+    var p = fxPos(host, btn);
+    if (!reduceFx) {
+      btn.animate([{ transform: 'scale(.72)' }, { transform: 'scale(1.3)', offset: .4 }, { transform: 'scale(1)' }], { duration: 340, easing: 'steps(7)' });
+      var ring = document.createElement('div'); ring.className = 'fx-ring'; ring.style.left = (p.x - 20) + 'px'; ring.style.top = (p.y - 20) + 'px'; host.appendChild(ring);
+      ring.animate([{ transform: 'scale(1)', opacity: .85 }, { transform: 'scale(2.4)', opacity: 0 }], { duration: 480, easing: 'steps(6)', fill: 'forwards' }).onfinish = function () { ring.remove(); };
+      fxSparks(host, p, rec ? (rec.type === 'kg' ? 30 : 20) : 14, rec ? (rec.type === 'kg' ? 90 : 70) : 55,
+        rec && rec.type === 'kg' ? ['#FFD23F', '#FF9F1C', '#fff'] : rec ? ['#fff', '#FFD23F'] : ['#FFD23F', '#FF9F1C', '#F25C1F', '#E5303B', '#fff']);
+    }
+    if (!rec) return;
+    var row = btn.parentElement ? fxPos(host, btn) : p, top = row.t - 38;
+    if (rec.type === 'kg') {
+      fxBadge(host, 'kg', 'Yeni rekor · ' + rec.kg + ' kg', host.clientWidth / 2, top, 1700);
+      var m = window.RIG2 && RIG2.pick('biceps curl');
+      if (m && !reduceFx) {
+        var c = document.createElement('canvas'); c.width = c.height = 72; c.className = 'fx-char'; c.style.right = '4px'; c.style.top = (top - 66) + 'px'; host.appendChild(c);
+        RIG2.draw(c, RIG2.pose[m.f](1.28, m.o));
+        c.animate([{ transform: 'translateY(34px) scale(.4)', opacity: 0 }, { transform: 'translateY(0) scale(1.1)', opacity: 1, offset: .22 }, { transform: 'translateY(0) scale(1)', opacity: 1, offset: .8 }, { transform: 'translateY(-10px)', opacity: 0 }], { duration: 1500, easing: 'steps(12)', fill: 'forwards' }).onfinish = function () { c.remove(); };
+      }
+      if (!reduceFx) host.animate([{ boxShadow: '0 0 0 0 rgba(255,210,63,0)' }, { boxShadow: '0 0 22px 3px rgba(255,210,63,.75)', offset: .25 }, { boxShadow: '0 0 0 0 rgba(255,210,63,0)' }], { duration: 560 });
+    } else {
+      fxBadge(host, 'rep', 'Tekrar rekoru · ' + rec.reps, host.clientWidth / 2, top + 6, 1400);
+    }
+  }
+
   var editor = $('#editor');
   editor.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]'); if (!b) return;
     var s = byId(state.selectedId); if (!s) return;
     var act = b.dataset.act, ei = +b.dataset.ei, si = +b.dataset.si;
-    if (act === 'toggle') { var st = s.exercises[ei].sets[si]; st.done = !(st.done !== false); commit(s); }
+    if (act === 'toggle') { var st = s.exercises[ei].sets[si], becameDone = st.done === false; st.done = becameDone; var rec = becameDone ? recordOf(s, ei, si) : null; commit(s); if (becameDone) celebrate(ei, si, rec); }
     else if (act === 'del-set') { s.exercises[ei].sets.splice(si, 1); commit(s); }
     else if (act === 'add-set') {
       var sets = s.exercises[ei].sets, lastS = sets[sets.length - 1];
