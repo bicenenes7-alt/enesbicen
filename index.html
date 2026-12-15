@@ -502,6 +502,14 @@ td.wrap{white-space:normal;min-width:140px;max-width:320px;color:var(--ink-2)}
 td.acts{text-align:right}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* hareket animasyonu */
+.ex-ic{flex:none;width:72px;height:72px;min-height:0;padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-right:2px}
+.ex-ic[hidden],.mv-big[hidden]{display:none}
+.ex-ic canvas,.mv-big canvas{display:block;width:72px;height:72px;image-rendering:pixelated;image-rendering:crisp-edges}
+.ex-ic:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.mv-big{display:flex;gap:14px;align-items:center;background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);padding:10px}
+.mv-big canvas{flex:none;width:min(216px,58%);height:auto;aspect-ratio:1/1}
+.mv-cap{margin:0;color:var(--ink-2);font-size:13px;line-height:1.4}
 /* siyah-beyaz tema: kırmızı vurgular */
 .brand svg{color:var(--red)}
 .tab[aria-selected="true"]{background:var(--red);color:#fff}
@@ -865,8 +873,9 @@ h1{letter-spacing:.06em}
       return '<label class="field"><span>' + label + '</span><input type="number" inputmode="decimal" step="' + step + '" min="0" id="c' + ei + f + '" data-k="c' + ei + f + '" data-f="' + f + '" data-ei="' + ei + '" value="' + val + '"></label>';
     };
     return '<article class="ex">' +
-      '<div class="ex-head"><input type="text" class="ex-name" id="n' + ei + '" data-k="n' + ei + '" data-f="name" data-ei="' + ei + '" list="exnames" placeholder="Egzersiz adı" value="' + esc(ex.name) + '" maxlength="60" aria-label="Egzersiz adı">' +
+      '<div class="ex-head"><button type="button" class="ex-ic" aria-label="Hareket animasyonunu aç veya kapat" aria-expanded="false" hidden><canvas width="72" height="72" aria-hidden="true"></canvas></button><input type="text" class="ex-name" id="n' + ei + '" data-k="n' + ei + '" data-f="name" data-ei="' + ei + '" list="exnames" placeholder="Egzersiz adı" value="' + esc(ex.name) + '" maxlength="60" aria-label="Egzersiz adı">' +
       '<button type="button" class="btn small danger" data-act="del-ex" data-ei="' + ei + '">Sil</button></div>' +
+      '<div class="mv-big" hidden><canvas width="72" height="72" aria-hidden="true"></canvas><p class="mv-cap"></p></div>' +
       (target ? '<div class="target">' + target + '</div>' : '') +
       '<div class="sets" role="group" aria-label="' + esc(ex.name || 'Egzersiz') + ' setleri"><span class="h">Set</span><span class="h">kg</span><span class="h">Tekrar</span><span class="h">RIR</span><span class="h"></span>' +
       ex.sets.map(function (st, si) { return setRow(ei, si, st); }).join('') + '</div>' +
@@ -1707,6 +1716,299 @@ h1{letter-spacing:.06em}
     };
     r.readAsText(f);
   });
+})();
+</script>
+<script>
+(function(){
+var D=Math.PI/180,W=70;
+function ez(x){x=x<0?0:x>1?1:x;return x*x*(3-2*x);}
+function lp(a,b,t){return a+(b-a)*t;}
+function lpp(a,b,t){return [lp(a[0],b[0],t),lp(a[1],b[1],t)];}
+// tekrar: kaldır .4, bekle .1, indir .5 -> e 0..1
+function rep(t,T,ph){var u=(((t/T)+(ph||0))%1+1)%1,e;if(u<.4)e=ez(u/.4);else if(u<.5)e=1;else e=1-ez((u-.5)/.5);return e;}
+function vec(a,l){return [Math.sin(a*D)*l,Math.cos(a*D)*l];}
+function add(p,v){return [p[0]+v[0],p[1]+v[1]];}
+function fk(S,a1,a2,l1,l2){l1=l1||11.5;l2=l2||10.5;var E=add(S,vec(a1,l1));return [E,add(E,vec(a2,l2))];}
+function ik(S,H,l1,l2,side){l1=l1||11.5;l2=l2||10.5;var dx=H[0]-S[0],dy=H[1]-S[1],d=Math.hypot(dx,dy)||.001,dd=Math.min(d,l1+l2-.05),ux=dx/d,uy=dy/d,a=(l1*l1-l2*l2+dd*dd)/(2*dd),h=Math.sqrt(Math.max(0,l1*l1-a*a));
+ var hh=[S[0]+ux*dd,S[1]+uy*dd];var P=[S[0]+ux*a,S[1]+uy*a];return {E:[P[0]+side*(-uy)*h,P[1]+side*ux*h],H:d>l1+l2-.05?hh:H};}
+function arm(S,a1,a2,far){var r=fk(S,a1,a2);return {S:S,E:r[0],H:r[1],far:!!far};}
+function iarm(S,H,side,far){var r=ik(S,H,11.5,10.5,side);return {S:S,E:r.E,H:r.H,far:!!far};}
+function leg(hip,knee,ankle,toe,far){return {hip:hip,knee:knee,ankle:ankle,toe:toe||[ankle[0]+7,ankle[1]],far:!!far};}
+function ikleg(hip,A,side,toeDx){var r=ik(hip,A,11.5,10.5,side);return {hip:hip,knee:r.E,ankle:r.H,toe:[r.H[0]+(toeDx==null?7:toeDx),r.H[1]]};}
+var SO=[32,22],HIP=[32,42];
+function stand(S,hipP){S=S||SO;hipP=hipP||HIP;return {S:S,hip:hipP,head:[S[0]+.5,S[1]-9.5],legs:[leg(hipP,[hipP[0]+1,hipP[1]+11.5],[hipP[0],64],[hipP[0]+7,64])]};}
+function base(o){return {view:o.view||'side',head:o.head,S:o.S,hip:o.hip,legs:o.legs,arms:o.arms||[],eq:o.eq||[],front:!!o.armsFront};}
+var DB={k:'db'};
+function eqAt(k,p,extra){var o={k:k,p:p};for(var x in extra)o[x]=extra[x];return o;}
+// ====================== POZLAR ======================
+var P={};
+// ayakta bicep curl: v = alt | hammer | bar | cable | alt1
+P.curl=function(t,o){var T=o.v==='bar'?3:3.2,eN=rep(t,T,0),eF=o.v==='bar'||o.v==='cable'?eN:rep(t,T,.5);
+ var st=stand(),S=st.S,aN=arm(S,4,lp(6,140,eN)),aF=arm([S[0]-1,S[1]],3,lp(6,140,eF),true);
+ var eq=[];
+ function item(a,e,far){var p=a.H;if(o.v==='hammer')eq.push(eqAt('dbv',p,{dir:a,far:far}));else if(o.v==='bar'||o.v==='ez')eq.push(eqAt('bb',p));else eq.push(eqAt('db',p));}
+ if(o.v==='cable'){eq.push({k:'cable',a:[46,64],b:aN.H});eq.push(eqAt('bb',aN.H,{small:1}));}
+ else if(o.v==='bar'){item(aN);}else{item(aF,eF,true);item(aN,eN);}
+ var arms=o.v==='bar'||o.v==='cable'?[aN]:[aF,aN];
+ return base({head:st.head,S:S,hip:st.hip,legs:st.legs,arms:arms,eq:eq});};
+// incline bench curl
+P.curlIncline=function(t,o){var eN=rep(t,3.2,0),eF=rep(t,3.2,.5),S=[25,30],hip=[16,50],head=[28.5,22.5];
+ var legs=[leg(hip,[28,52],[30,64],[37,64])],aN=arm(S,2,lp(5,135,eN)),aF=arm([S[0]-.5,S[1]],0,lp(5,135,eF),true);
+ return base({head:head,S:S,hip:hip,legs:legs,arms:[aF,aN],eq:[{k:'bench',a:[9,63],b:[27,33]},{k:'seat',a:[10,52],b:[23,52]},eqAt('db',aF.H),eqAt('db',aN.H)]});};
+P.curlPreacher=function(t,o){var e=rep(t,3,0),S=[31,24],hip=[25,44],head=[31.5,14.5],E=[39,32],th=lp(35,152,e),H=add(E,vec(th,10.5));
+ var a={S:S,E:E,H:H},a2={S:[30,24],E:[38,33],H:add([38,33],vec(lp(35,152,e),10.5)),far:true};
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[37,47],[36,64],[43,64])],arms:[a2,a],eq:[{k:'pad',a:[34,25],b:[47,41]},{k:'seat',a:[18,46],b:[30,46]},eqAt(o.v==='bar'?'bb':'db',H)]});};
+P.pushdown=function(t,o){var e=rep(t,2.6,0),st=stand(),S=st.S,E=add(S,vec(8,11.5)),th=lp(95,12,e),H=add(E,vec(th,10.5));
+ var a={S:S,E:E,H:H};return base({head:st.head,S:S,hip:st.hip,legs:st.legs,arms:[{S:[S[0]-1,S[1]],E:[E[0]-1,E[1]],H:[H[0]-1,H[1]],far:true},a],eq:[{k:'cable',a:[45,3],b:H},{k:'pulley',p:[45,3]},eqAt('rope',H)]});};
+P.ohTri=function(t,o){var e=rep(t,3,0),st=stand(),S=st.S,E=add(S,vec(166,11.5)),th=lp(-25,-170,e),H=add(E,vec(th,10.5));
+ var a={S:S,E:E,H:H};return base({head:st.head,S:S,hip:st.hip,legs:st.legs,arms:[a],eq:[eqAt('dbv',H,{dir:a})],armsFront:true});};
+P.skull=function(t,o){var e=rep(t,3,0),S=[20,47],hip=[40,47],head=[11.5,45.5],E=[21,34],th=lp(-98,-6,e);th=-th;th=lp(98,6,e);
+ var H=add(E,vec(-(lp(95,175,e)),10.5)); // forearm: kafaya doğru (sol) -> dik yukarı
+ H=[E[0]+Math.sin(lp(-95,-175,e)*D)*10.5,E[1]+Math.cos(lp(-95,-175,e)*D)*10.5];
+ var a={S:S,E:E,H:H};return base({head:head,S:S,hip:hip,legs:[leg(hip,[49,42],[53,63],[60,63])],arms:[a],eq:[{k:'bench',a:[6,50],b:[44,50]},eqAt('bb',H)]});};
+// çift kol / tek kol lat pulldown
+P.pulldown=function(t,o){var e=rep(t,3.2,0),S=[30,28],hip=[27,50],head=[30.5,18.5],B=lpp([40,10],[36,30],e);
+ var side=1,aN=iarm(S,B,side),arms=[aN],eq=[{k:'cable',a:[46,2],b:B},{k:'pulley',p:[46,2]},{k:'seat',a:[19,52],b:[33,52]},{k:'pad',a:[39,45],b:[48,45]}];
+ if(o.v==='single'){arms=[{S:[S[0]-1,S[1]],E:[26,37],H:[39,44],far:true},aN];eq.push(eqAt('handle',B));}else{arms.unshift(iarm([S[0]-1,S[1]],[B[0]-.5,B[1]],side,true));eq.push(eqAt('bar',B));}
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[42,50],[43,64],[50,64])],arms:arms,eq:eq});};
+P.rowSeated=function(t,o){var e=rep(t,3,0),S=[26,28],hip=[23,50],head=[27.5,18.5],H=lpp([46,34],[32,37],e),B=H;
+ var aN=iarm(S,H,-1),aF=iarm([S[0]-1,S[1]],[H[0]-.5,H[1]],-1,true);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[36,48],[44,62],[50,62])],arms:[aF,aN],eq:[{k:'cable',a:[58,37],b:H},{k:'seat',a:[15,52],b:[29,52]},{k:'pad',a:[44,64],b:[44,56]},eqAt('handle',H)]});};
+P.rowBent=function(t,o){var e=rep(t,3,0),hip=[27,42],ang=48,S=add(hip,[Math.sin(ang*D)*20,-Math.cos(ang*D)*20]),head=[S[0]+5.5,S[1]-3.5],eqs=[];
+ var Hs=lpp([S[0]+1,S[1]+22],[S[0]-1.5,S[1]+9],e),aN=iarm(S,Hs,-1),aF=iarm([S[0]-1,S[1]],[Hs[0]-.5,Hs[1]],-1,true);
+ var lg=[leg(hip,[33,53.5],[30,64],[37,64])],arms=[aF,aN];
+ if(o.v==='tbar'){eqs.push({k:'rod',a:[12,64],b:Hs});eqs.push(eqAt('plate',[Hs[0]-4,Hs[1]+3]));eqs.push(eqAt('handle',Hs));}
+ else if(o.v==='bb'){eqs.push(eqAt('bb',Hs));}
+ else if(o.v==='db'){arms=[{S:[S[0]+1,S[1]],E:[S[0]+3,S[1]+10],H:[S[0]+5,S[1]+19],far:true},aN];eqs.push({k:'bench',a:[S[0]+3,S[1]+19],b:[S[0]+13,S[1]+19]});eqs.push(eqAt('db',Hs));}
+ else eqs.push(eqAt('db',Hs));
+ return base({head:head,S:S,hip:hip,legs:lg,arms:arms,eq:eqs});};
+P.pullup=function(t,o){var e=rep(t,3.4,0),S=[31,lp(28,15.5,e)],hip=[S[0]-1,S[1]+20],head=[S[0]+.6,S[1]-9.2],Hh=[33,5.5];
+ var aN=iarm(S,Hh,-1),aF=iarm([S[0]-1,S[1]],[Hh[0]-1.2,Hh[1]],-1,true);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[hip[0]+2.5,hip[1]+10.5],[hip[0]-6,hip[1]+17],[hip[0]-12,hip[1]+17])],arms:[aF,aN],eq:[{k:'bar2',a:[22,5.5],b:[44,5.5]}]});};
+P.facepull=function(t,o){var e=rep(t,3,0),st=stand(),S=st.S,H=lpp([47,23],[36,15.5],e),aN=iarm(S,H,1),aF=iarm([S[0]-1,S[1]],[H[0]-.5,H[1]],1,true);
+ return base({head:st.head,S:S,hip:st.hip,legs:st.legs,arms:[aF,aN],eq:[{k:'cable',a:[64,15],b:H},{k:'pulley',p:[64,15]},eqAt('rope',H)]});};
+P.revFly=function(t,o){var e=rep(t,3,0),S=[27,28],hip=[24,50],head=[28.5,18.5],H=lpp([46,27],[31,27],e);
+ var aN=iarm(S,H,1),aF=iarm([S[0]-1,S[1]],[H[0]-.5,H[1]],1,true);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[37,50],[38,64],[45,64])],arms:[aF,aN],eq:[{k:'seat',a:[17,52],b:[30,52]},{k:'pad',a:[43,22],b:[43,40]},eqAt('handle',H)]});};
+P.frontRaise=function(t,o){var T=3.2,st=stand(),S=st.S,eN=rep(t,T,0),eF=rep(t,T,.5),aN=arm(S,lp(3,92,eN),lp(3,92,eN),false),aF=arm([S[0]-1,S[1]],lp(3,92,eF),lp(3,92,eF),true);
+ return base({head:st.head,S:S,hip:st.hip,legs:st.legs,arms:[aF,aN],eq:[eqAt('db',aF.H),eqAt('db',aN.H)]});};
+P.ohPress=function(t,o){var e=rep(t,3.2,0),S=[30,26],hip=[26,48],head=[30.5,16.5],H=lpp([37,22],[33,4],e);
+ var aN=iarm(S,H,1),aF=iarm([S[0]-1,S[1]],[H[0]-.5,H[1]],1,true);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[38,49],[38,64],[45,64])],arms:[aF,aN],eq:[{k:'bench',a:[19,28],b:[22,52]},{k:'seat',a:[18,50],b:[32,50]},eqAt(o.v==='bb'?'bb':'db',H)]});};
+// göğüs: v = machine | incline | bench | inclinedb
+P.press=function(t,o){var e=rep(t,3.2,0),inc=o.v==='incline'||o.v==='inclinedb',S=inc?[26,31]:[27,28],hip=inc?[17,51]:[24,50],head=inc?[29.5,23]:[28,18.5];
+ var H=inc?lpp([33,34],[40,15],e):lpp([34,32],[49,26],e),aN=iarm(S,H,1),aF=iarm([S[0]-1,S[1]],[H[0]-.5,H[1]],1,true);
+ var eq=[{k:'bench',a:inc?[10,62]:[19,29],b:inc?[27,33]:[22,53]},{k:'seat',a:[inc?9:17,52],b:[inc?22:31,52]}];
+ if(o.v==='machine'||o.v==='incline'){eq.push(eqAt('handle',H));}else eq.push(eqAt('db',H));
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[inc?29:37,inc?53:50],[inc?31:38,64],[inc?38:45,64])],arms:[aF,aN],eq:eq});};
+P.bench=function(t,o){var e=rep(t,3.2,0),S=[20,47],hip=[40,47],head=[11.5,45.5],H=lpp([21,41],[22,24],e),aN=iarm(S,H,1),aF=iarm([S[0]-.5,S[1]],[H[0],H[1]],1,true);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[49,43],[52,63],[59,63])],arms:[aF,aN],eq:[{k:'bench',a:[6,51],b:[44,51]},{k:'bench',a:[10,51],b:[10,64]},{k:'bench',a:[40,51],b:[40,64]},eqAt(o.v==='db'?'db':'bb',H)]});};
+P.pushup=function(t,o){var e=rep(t,3,0),An=[58,64],S=[lp(17,15.5,e),lp(43,57.5,e)],Hh=[17,64],bodyV=[An[0]-S[0],An[1]-S[1]],hip=[S[0]+bodyV[0]*.55,S[1]+bodyV[1]*.55],knee=[S[0]+bodyV[0]*.79,S[1]+bodyV[1]*.79];
+ var head=[S[0]-5,S[1]-2.5-0],aN=iarm(S,Hh,1),aF=iarm([S[0]-1,S[1]],[Hh[0]-.5,Hh[1]],1,true);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,knee,An,[An[0]+3,An[1]])],arms:[aF,aN]});};
+P.dips=function(t,o){var e=rep(t,3,0),S=[33,lp(19,30,e)],hip=[S[0]+2,S[1]+20],head=[S[0]+1.5,S[1]-9],Hh=[34,40],aN=iarm(S,Hh,-1),aF=iarm([S[0]-1,S[1]],[Hh[0]-.5,Hh[1]],-1,true);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[hip[0]-2,hip[1]+10],[hip[0]-12,hip[1]+14],[hip[0]-18,hip[1]+14])],arms:[aF,aN],eq:[{k:'bar2',a:[28,40],b:[44,40]},{k:'bench',a:[36,40],b:[36,64]}]});};
+P.legPress=function(t,o){var e=rep(t,3.4,0),hip=[20,56],S=[9,41],head=[5,34.5],A=lpp([28,47],[36,41.5],e),L=ikleg(hip,A,-1,3),Lf=ikleg([hip[0]-1,hip[1]],[A[0]-.5,A[1]],-1,3);Lf.far=true;
+ var aN={S:S,E:[14,52],H:[22,55]};
+ return base({head:head,S:S,hip:hip,legs:[Lf,L],arms:[aN],eq:[{k:'bench',a:[3,36],b:[18,60]},{k:'pad',a:[A[0]+4,A[1]-7],b:[A[0]+7,A[1]+6]},{k:'bench',a:[22,66],b:[60,36]}]});};
+P.squat=function(t,o){var e=rep(t,3.6,0),hip=[lp(32,24,e),lp(42,54,e)],lean=lp(0,36,e),S=add(hip,[Math.sin(lean*D)*20,-Math.cos(lean*D)*20]),head=[S[0]+2.5,S[1]-9],A=[32,64],Lg=ikleg(hip,A,1,7);
+ var arms=[],eq=[];
+ if(o.v==='hack'){eq.push({k:'bench',a:[S[0]-6,S[1]-8],b:[S[0]-20,S[1]+24]});arms=[{S:S,E:[S[0]-5,S[1]+9],H:[S[0]-9,S[1]+3]}];}
+ else{eq.push(eqAt('bb',[S[0]-1,S[1]-1]));arms=[{S:S,E:[S[0]+8,S[1]+1],H:[S[0]-1,S[1]-1]}];}
+ return base({head:head,S:S,hip:hip,legs:[Lg],arms:arms,eq:eq});};
+P.lunge=function(t,o){var e=rep(t,3.4,0),hip=[32,lp(41,53,e)],S=[32.5,hip[1]-20],head=[33,S[1]-9.5],Lf=ikleg(hip,[43,64],1,7),Lb=ikleg(hip,[21,64],-1,-5);Lb.knee=[lp(27,22,e),lp(53,62,e)];
+ Lb.ankle=[lp(24,16,e)+3,lp(64,64,e)];Lb.ankle=[17,64];Lb.toe=[17,64];Lb.far=true;
+ var arms=[{S:S,E:[S[0]+1,S[1]+11],H:[S[0]+1,S[1]+21],far:false}];
+ return base({head:head,S:S,hip:hip,legs:[Lb,Lf],arms:arms,eq:[eqAt('db',[S[0]+1,S[1]+21])]});};
+P.rdl=function(t,o){var e=rep(t,3.4,0),dead=o.v==='dead',hip=dead?[lp(32,24,1-e),lp(42,51,1-e)]:[lp(32,22,e),lp(42,43,e)],ang=dead?lp(5,52,1-e):lp(0,78,e),S=add(hip,[Math.sin(ang*D)*20,-Math.cos(ang*D)*20]),head=[S[0]+Math.sin((ang+20)*D)*9.5,S[1]-Math.cos((ang+20)*D)*9.5];
+ var Hh=[S[0]+1.5,Math.min(S[1]+22,62)],a=iarm(S,Hh,-1),Lg=ikleg(hip,[32,64],1,7);
+ return base({head:head,S:S,hip:hip,legs:[Lg],arms:[a],eq:[eqAt('bb',Hh)]});};
+P.hipThrust=function(t,o){var e=rep(t,3.2,0),S=[16,50],hip=[lp(27,28,e),lp(58,46,e)],head=[9,45],A=[44,64],Lg=ikleg(hip,A,-1,6);
+ return base({head:head,S:S,hip:hip,legs:[Lg],arms:[{S:S,E:[22,56],H:[30,57]}],eq:[{k:'bench',a:[8,56],b:[19,56]},{k:'bench',a:[10,56],b:[10,64]},eqAt('bb',[hip[0],hip[1]-4.5])]});};
+P.backExt=function(t,o){var e=rep(t,3.2,0),hip=[30,42],phi=lp(75,-12,e),S=add(hip,[Math.cos(phi*D)*20,Math.sin(phi*D)*20]),head=[S[0]+Math.cos(phi*D)*9,S[1]+Math.sin(phi*D)*9-1];
+ var a={S:S,E:[S[0]-3,S[1]-7+ (phi>20?6:0)],H:[S[0]+3,S[1]-3]};
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[24,52],[17,62],[11,62])],arms:[a],eq:[{k:'pad',a:[19,48],b:[36,38]},{k:'bench',a:[27,46],b:[14,64]},eqAt('db',[S[0]+2,S[1]-1],{small:1})]});};
+P.legExt=function(t,o){var e=rep(t,3,0),hip=[24,48],S=[21,27],head=[21.5,17.5],knee=[36,49],th=lp(4,86,e),A=add(knee,vec(th,10.5));
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,knee,A,[A[0]+3,A[1]+1])],arms:[{S:S,E:[27,36],H:[31,44]}],eq:[{k:'bench',a:[16,26],b:[18,50]},{k:'seat',a:[16,50],b:[34,50]},{k:'pad',a:[A[0]-1,A[1]-3],b:[A[0]-1,A[1]+3]}]});};
+P.legCurl=function(t,o){var e=rep(t,3,0),hip=[24,48],S=[21,27],head=[21.5,17.5],knee=[36,49],th=lp(82,-12,e),A=add(knee,vec(th,10.5));
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,knee,A,[A[0]+3,A[1]+1])],arms:[{S:S,E:[27,36],H:[31,44]}],eq:[{k:'bench',a:[16,26],b:[18,50]},{k:'seat',a:[16,50],b:[34,50]},{k:'pad',a:[A[0]-1.5,A[1]-4],b:[A[0]-1.5,A[1]+1]},{k:'pad',a:[27,44],b:[38,44]}]});};
+// ön görünüm
+P.fly=function(t,o){var e=rep(t,3,0),Sx=[24,23.5],Sy=[40,23.5];
+ var open=o.v==='cross'?[[12,16],[52,16]]:[[11,26],[53,26]],close=o.v==='cross'?[[27,40],[37,40]]:[[28.5,31],[35.5,31]];
+ var HL=lpp(open[0],close[0],e),HR=lpp(open[1],close[1],e),aL=iarm(Sx,HL,o.v==='cross'?1:-1),aR=iarm(Sy,HR,o.v==='cross'?-1:1);
+ var st=frontBody(); return base({view:'front',head:st.head,S:[32,23.5],hip:st.hip,legs:st.legs,arms:[aL,aR],eq:[eqAt('handle',HL),eqAt('handle',HR)].concat(o.v==='cross'?[]:[{k:'pad',a:[10,18],b:[10,38]},{k:'pad',a:[54,18],b:[54,38]}]),sh:[Sx,Sy]});};
+function frontBody(dy){dy=dy||0;return {head:[32,13+dy],hip:[32,42],legs:[leg([29,42],[28.5,53.5],[28,64],[24,64]),leg([35,42],[35.5,53.5],[36,64],[40,64])]};}
+P.lateral=function(t,o){var T=3.2,sL=[23.5,23],sR=[40.5,23],st=frontBody(),idle=4,eR,eL;
+ var side=o.side; // 'R' -> figürün sağ kolu (izleyicinin solu)
+ eL=rep(t,T,0);eR=rep(t,T,.5);
+ var vL=eL,vR=eR;if(side==='R'){vL=rep(t,T,0);vR=0;}else if(side==='L'){vR=rep(t,T,0);vL=0;}else{vL=eL;vR=eR;}
+ // izleyicinin solu = figürün sağı
+ var phL=lp(idle,88,vL),phR=lp(idle,88,vR);
+ function ar(S,sg,ph){var E=add(S,[sg*Math.sin(ph*.96*D)*10.5,Math.cos(ph*.96*D)*10.5]),H=add(E,[sg*Math.sin(ph*D)*10.5,Math.cos(ph*D)*10.5]);return {S:S,E:E,H:H};}
+ var aL=ar(sL,-1,phL),aR=ar(sR,1,phR);
+ var eq=[];if(o.v==='cable'){var act=side==='L'?aR:aL;eq.push({k:'cable',a:[side==='L'?66:4,60],b:act.H});}
+ eq.push(eqAt('db',aL.H));eq.push(eqAt('db',aR.H));
+ return base({view:'front',head:st.head,S:[32,23],hip:st.hip,legs:st.legs,arms:[aL,aR],eq:eq,sh:[sL,sR]});};
+P.shrug=function(t,o){var e=rep(t,2.6,0),dy=-lp(0,3.4,e),st=frontBody(dy*.6),sL=[23.5,23+dy],sR=[40.5,23+dy];
+ function ar(S,sg){var H=[S[0]+sg*3,S[1]+21.5];return {S:S,E:[S[0]+sg*1.8,S[1]+11],H:H};}
+ var aL=ar(sL,-1),aR=ar(sR,1);
+ return base({view:'front',head:st.head,S:[32,23+dy],hip:st.hip,legs:st.legs,arms:[aL,aR],eq:[eqAt(o.v==='bb'?'bb':'db',aL.H),eqAt(o.v==='bb'?'bb':'db',aR.H)],sh:[sL,sR]});};
+P.addAbd=function(t,o){var e=rep(t,3,0),w=o.v==='add'?lp(12,4,e):lp(4,12,e),hip=[32,48],S=[32,28],head=[32,18.5],kL=[32-w,52],kR=[32+w,52];
+ function lg(k,sg){var A=[32+sg*(w*.85+1.5),64];return leg([32+sg*3,48],k,A,[A[0]+sg*4,64]);}
+ var aL={S:[23.5,29],E:[22,38],H:[27,46]},aR={S:[40.5,29],E:[42,38],H:[37,46]};
+ return base({view:'front',head:head,S:S,hip:hip,legs:[lg(kL,-1),lg(kR,1)],arms:[aL,aR],eq:[{k:'seat',a:[22,50],b:[42,50]},{k:'pad',a:[kL[0]-3,kL[1]+3],b:[kL[0]-3,kL[1]-4]},{k:'pad',a:[kR[0]+3,kR[1]+3],b:[kR[0]+3,kR[1]-4]},{k:'bench',a:[32,24],b:[32,48]}],sh:[[23.5,28],[40.5,28]]});};
+P.calf=function(t,o){var e=rep(t,2.4,0),dy=-lp(0,4.2,e),st=stand([32,22+dy],[32,42+dy]);
+ var a={S:st.S,E:add(st.S,[1,10.5]),H:add(st.S,[2,20.5])};
+ return base({head:st.head,S:st.S,hip:st.hip,legs:[leg(st.hip,[33,53.5+dy],[32,64+dy],[39,64])],arms:[a],eq:[eqAt('db',a.H)].concat(o.v==='mach'?[{k:'pad',a:[26,st.S[1]-1],b:[38,st.S[1]-1]}]:[]) });};
+P.crunch=function(t,o){var e=rep(t,2.8,0),hip=[40,63],phi=lp(0,56,e),S=add(hip,[-Math.cos(phi*D)*20,-Math.sin(phi*D)*20]),dir=[-Math.cos((phi+8)*D),-Math.sin((phi+8)*D)],head=add(S,[dir[0]*8,dir[1]*8-1.5]);
+ var el=add(S,[Math.cos((phi+95)*D)*-0+(-3),-8]);var a={S:S,E:[head[0]+3,head[1]-5],H:[head[0]+2,head[1]+1]};
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,[49,52],[55,63.5],[62,63.5])],arms:[a]});};
+P.legRaise=function(t,o){var e=rep(t,3,0),hip=[40,63],S=[19,63],head=[10.5,62],phi=lp(3,86,e),A=add(hip,[Math.cos(phi*D)*22,-Math.sin(phi*D)*22]);
+ return base({head:head,S:S,hip:hip,legs:[leg(hip,lpp(hip,A,.52),A,[A[0]+5*Math.sin(phi*D),A[1]-5*Math.cos(phi*D)*.0+ (phi>45?-2:0)])],arms:[{S:S,E:[26,64],H:[34,64]}]});};
+P.sideCrunch=function(t,o){var a=14*Math.sin(2*Math.PI*t/3.2),st=frontBody(),hip=[32,42],S=[32+Math.sin(a*D)*20,42-Math.cos(a*D)*20+(1-Math.cos(a*D))*0],head=[S[0]+Math.sin(a*D)*9.5,S[1]-Math.cos(a*D)*9.5];
+ var sL=[S[0]-8.5*Math.cos(a*D),S[1]+8.5*Math.sin(a*D)*.4],sR=[S[0]+8.5*Math.cos(a*D),S[1]-8.5*Math.sin(a*D)*.4];
+ var lo=a>0?sR:sL,hi=a>0?sL:sR,sg=a>0?1:-1,kneeY=Math.min(53,sg>0?lo[1]+24+Math.abs(a)*.6:lo[1]+24);
+ var aLow={S:lo,E:[lo[0]+sg*2.5,lo[1]+11],H:[lo[0]+sg*3.5+sg*Math.abs(a)*.4,lo[1]+19+Math.abs(a)*.7]};
+ var aHi={S:hi,E:[hi[0]-sg*4,hi[1]-5],H:[head[0]-sg*3.3,head[1]+1]};
+ var arms=sg>0?[aHi,aLow]:[aLow,aHi];
+ return base({view:'front',head:head,S:S,hip:hip,legs:st.legs,arms:arms,sh:[sL,sR]});};
+// ====================== ESLEME ======================
+function norm(s){s=String(s||'').toLowerCase();var m={'ı':'i','İ':'i','ç':'c','ğ':'g','ö':'o','ş':'s','ü':'u'};return s.replace(/[ıİçğöşü]/g,function(c){return m[c]||c;}).replace(/i̇/g,'i');}
+function pick(name){var raw=String(name||'').trim(),k=norm(raw).replace(/[^a-z0-9]/g,''),side=null;
+ var r=norm(raw).trim();if(/(^|[\s(\-_])(r|sag|right)\)?$/.test(r))side='R';else if(/(^|[\s(\-_])(l|sol|left)\)?$/.test(r))side='L';
+ function t(re){return re.test(k);}
+ if(t(/singlearm.*(latpull|pulldown)|tekkol.*(latpull|pulldown|lat)/))return {f:'pulldown',o:{v:'single'}};
+ if(t(/latpull|pulldown|latcekis|kanatcek/))return {f:'pulldown',o:{v:'double'}};
+ if(t(/pullup|chinup|barfiks|assistedpull/))return {f:'pullup',o:{}};
+ if(t(/tbar/))return {f:'rowBent',o:{v:'tbar'}};
+ if(t(/(dumbbell|db|onearm|singlearm).*row|row.*(dumbbell|db)/))return {f:'rowBent',o:{v:'db'}};
+ if(t(/barbellrow|bentover|pendlay/))return {f:'rowBent',o:{v:'bb'}};
+ if(t(/facepull/))return {f:'facepull',o:{}};
+ if(t(/reversefly|reversepec|reardelt|reardeltoid|reverse.*fly|rearfly/))return {f:'revFly',o:{}};
+ if(t(/crossover|cablefly/))return {f:'fly',o:{v:'cross'}};
+ if(t(/pecfly|pecdeck|chestfly|butterfly|dumbbellfly|dbfly|flye|fly/))return {f:'fly',o:{v:'pec'}};
+ if(t(/row/)&&!t(/upright/))return {f:'rowSeated',o:{}};
+ if(t(/frontraise/))return {f:'frontRaise',o:{}};
+ if(t(/lateral|sideraise|yanomuz/))return {f:'lateral',o:{side:side,v:/cable/.test(k)?'cable':'db'}};
+ if(t(/shrug/))return {f:'shrug',o:{v:/barbell|smith/.test(k)?'bb':'db'}};
+ if(t(/overheadtriceps|tricepsextension|overheadextension|frenchpress|tricepsoverhead|overheadtricep/))return {f:'ohTri',o:{}};
+ if(t(/skull|lyingtriceps|tricepslying/))return {f:'skull',o:{}};
+ if(t(/pushdown|ropepushdown|tricepsrope|cablepushdown|tricepsketilme/))return {f:'pushdown',o:{}};
+ if(t(/overheadpress|shoulderpress|militarypress|ohp|arnold|omuzpres/))return {f:'ohPress',o:{v:/barbell|military|smith/.test(k)?'bb':'db'}};
+ if(t(/legcurl|hamstringcurl/))return {f:'legCurl',o:{}};
+ if(t(/preacher/))return {f:'curlPreacher',o:{v:/barbell|ez/.test(k)?'bb':'db'}};
+ if(t(/incline.*curl|curl.*incline/))return {f:'curlIncline',o:{}};
+ if(t(/inclinechestpress|inclinepress|inclinebench|inclinedumbbellpress|inclinedbpress/))return {f:'press',o:{v:/dumbbell|db|barbell/.test(k)&&!/machine/.test(k)?'inclinedb':'incline'}};
+ if(t(/chestpress|machinepress|hammerpress/))return {f:'press',o:{v:'machine'}};
+ if(t(/benchpress|flatpress|flatdb|dumbbellpress|dbpress|barbellpress|floorpress/))return {f:'bench',o:{v:/dumbbell|db/.test(k)?'db':'bb'}};
+ if(t(/pushup|pushups|sinav/))return {f:'pushup',o:{}};
+ if(t(/dips?$|dip|paralel/))return {f:'dips',o:{}};
+ if(t(/wristcurl|reversewrist/))return null;
+ if(t(/hammer.*curl|curl.*hammer/))return {f:'curl',o:{v:'hammer'}};
+ if(t(/cablecurl/))return {f:'curl',o:{v:'cable'}};
+ if(t(/barbellcurl|ezcurl|ezbar|reversecurl|bbcurl|zottman/))return {f:'curl',o:{v:'bar'}};
+ if(t(/curl/))return {f:'curl',o:{v:'alt'}};
+ if(t(/legpress/))return {f:'legPress',o:{}};
+ if(t(/hacksquat/))return {f:'squat',o:{v:'hack'}};
+ if(t(/squat|gobletsquat|smithsquat/)&&!t(/bulgarian|split/))return {f:'squat',o:{v:'bb'}};
+ if(t(/lunge|splitsquat|bulgarian|stepup/))return {f:'lunge',o:{}};
+ if(t(/romaniandeadlift|rdl|stiffleg|goodmorning/))return {f:'rdl',o:{v:'rdl'}};
+ if(t(/deadlift/))return {f:'rdl',o:{v:'dead'}};
+ if(t(/hipthrust|glutebridge|bridge/))return {f:'hipThrust',o:{}};
+ if(t(/backextension|hyperextension|backext|gerigeni/))return {f:'backExt',o:{}};
+ if(t(/legextension|legextansion|quadext/))return {f:'legExt',o:{}};
+ if(t(/adduct|adductor|ichbacak|innerthigh/))return {f:'addAbd',o:{v:'add'}};
+ if(t(/abduct|abductor|disbacak|outerthigh/))return {f:'addAbd',o:{v:'abd'}};
+ if(t(/calf|baldir/))return {f:'calf',o:{v:/machine|standing|smith/.test(k)?'mach':'db'}};
+ if(t(/sidecrunch|obliquecrunch|sidebend|yankarin|oblique/))return {f:'sideCrunch',o:{}};
+ if(t(/legraise|hangingleg|kneeraise/))return {f:'legRaise',o:{}};
+ if(t(/crunch|situp|abmachine|karin/))return {f:'crunch',o:{}};
+ return null;}
+// ====================== PİKSEL ÇİZİM ======================
+var G=72,K=G/W,SK='#e0a878',SKH='#f0c096',SKD='#ad7a55',JR='#d4181f',JRH='#ef4a50',JRD='#8f0f14',PT='#3a3c45',PTH='#555966',PTD='#26272d',SH='#f6f6f3',SOLE='#c9a06a',HAIR='#2b1a0f',HP='#101114',HPH='#6b707d',STL='#aab0bd',STD='#5a5f6b',MCH='#4c4f58',MCHL='#6a6e79';
+function fillDisc(c,x,y,r){for(var j=Math.floor(y-r);j<=Math.ceil(y+r);j++)for(var i=Math.floor(x-r);i<=Math.ceil(x+r);i++){var dx=i+.5-x,dy=j+.5-y;if(dx*dx+dy*dy<=r*r)c.fillRect(i,j,1,1);}}
+function px(p){return [p[0]*K,p[1]*K];}
+function limb(c,a,b,r,col,hi){a=px(a);b=px(b);var n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*2));c.fillStyle=col;for(var i=0;i<=n;i++){fillDisc(c,lp(a[0],b[0],i/n),lp(a[1],b[1],i/n),r);}
+ if(hi&&r>=1.5){c.fillStyle=hi;var dx=-r*.45,dy=-r*.45;for(var j=0;j<=n;j++){fillDisc(c,lp(a[0],b[0],j/n)+dx,lp(a[1],b[1],j/n)+dy,.62);}}}
+function line1(c,a,b,col){a=px(a);b=px(b);var n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*2));c.fillStyle=col;for(var i=0;i<=n;i++)c.fillRect(Math.floor(lp(a[0],b[0],i/n)),Math.floor(lp(a[1],b[1],i/n)),1,1);}
+function dot(c,p,r,col){p=px(p);c.fillStyle=col;fillDisc(c,p[0],p[1],r);}
+function drawEq(c,q,front){var k=q.k;
+ if(k==='cable'){line1(c,q.a,q.b,'#9aa0ad');}
+ else if(k==='pulley'){dot(c,q.p,2.1,'#6a6e79');dot(c,q.p,.9,'#aab0bd');}
+ else if(k==='bench'){limb(c,q.a,q.b,1.5,MCH,MCHL);}
+ else if(k==='seat'){limb(c,q.a,q.b,1.6,MCH,MCHL);}
+ else if(k==='pad'){limb(c,q.a,q.b,1.7,'#3c3e46','#575a65');}
+ else if(k==='rod'){limb(c,q.a,q.b,.9,'#9aa0ad');}
+ else if(k==='bar2'){limb(c,q.a,q.b,1,'#c9ced9');dot(c,q.a,1.8,MCH);dot(c,q.b,1.8,MCH);}
+}
+function drawHeld(c,q){var k=q.k,p=q.p;
+ if(k==='db'){dot(c,p,q.small?2:2.7,STL);dot(c,[p[0]-.3,p[1]-.3],1.2,'#dfe3ec');dot(c,[p[0]+.4,p[1]+.4],.9,STD);}
+ else if(k==='dbv'){var d=q.dir,vx=d?d.H[0]-d.E[0]:0,vy=d?d.H[1]-d.E[1]:1,l=Math.hypot(vx,vy)||1;vx/=l;vy/=l;limb(c,[p[0]-vx*3.4,p[1]-vy*3.4],[p[0]+vx*3.4,p[1]+vy*3.4],1.5,STL,'#dfe3ec');dot(c,[p[0]-vx*3.4,p[1]-vy*3.4],2,STD);dot(c,[p[0]+vx*3.4,p[1]+vy*3.4],2,STD);}
+ else if(k==='bb'){dot(c,p,q.small?2.6:3.6,'#c4c9d4');dot(c,p,2.2,STD);dot(c,[p[0]-.6,p[1]-.6],1,'#e8ebf2');}
+ else if(k==='plate'){dot(c,p,3.6,'#aab0bd');dot(c,p,1.5,STD);}
+ else if(k==='handle'){dot(c,p,1.9,'#d9dde6');}
+ else if(k==='bar'){limb(c,[p[0]-6,p[1]],[p[0]+6,p[1]],1,'#d9dde6');dot(c,[p[0]-6,p[1]],1.4,STD);dot(c,[p[0]+6,p[1]],1.4,STD);}
+ else if(k==='rope'){dot(c,p,1.8,'#d9dde6');}}
+function drawHead(c,h,front){var p=px(h);c.fillStyle=SK;fillDisc(c,p[0],p[1],4.2);
+ c.fillStyle=SKH;fillDisc(c,p[0]-1.1,p[1]-.8,1.5);
+ c.fillStyle=HAIR;for(var j=-5;j<=0;j++)for(var i=-5;i<=5;i++){var dx=i+.5,dy=j+.5;if(dx*dx+dy*dy<=17.6&&dy<(front?-1.7:-1.3)+(front?0:(dx<0?1.6:0)))c.fillRect(Math.floor(p[0]+i),Math.floor(p[1]+j),1,1);}
+ c.fillStyle='#161012';if(front){c.fillRect(Math.floor(p[0]-2),Math.floor(p[1]-.5),1,1);c.fillRect(Math.floor(p[0]+1),Math.floor(p[1]-.5),1,1);}else c.fillRect(Math.floor(p[0]+2),Math.floor(p[1]-.4),1,1);
+ c.fillStyle='#b05a4a';if(front)c.fillRect(Math.floor(p[0]-1),Math.floor(p[1]+2),2,1);else c.fillRect(Math.floor(p[0]+2),Math.floor(p[1]+2),1,1);
+ // kulaklık: bant + kulaklık
+ c.fillStyle=HP;for(var a=190;a<=350;a+=5){var x=Math.floor(p[0]+Math.cos(a*D)*5.1),y=Math.floor(p[1]+Math.sin(a*D)*5.1);c.fillRect(x,y,1,1);c.fillRect(x,y-0,1,1);}
+ if(front){c.fillStyle=HP;fillDisc(c,p[0]-4.6,p[1]+.3,1.9);fillDisc(c,p[0]+4.6,p[1]+.3,1.9);c.fillStyle=HPH;c.fillRect(Math.floor(p[0]-5),Math.floor(p[1]-1),1,1);c.fillRect(Math.floor(p[0]+4),Math.floor(p[1]-1),1,1);}
+ else{c.fillStyle=HP;fillDisc(c,p[0]-.8,p[1]+.6,2.1);c.fillStyle=HPH;c.fillRect(Math.floor(p[0]-2),Math.floor(p[1]-1),1,1);}}
+function drawLeg(c,L,front){var far=L.far,col=far?PTD:PT,hi=far?null:PTH;
+ limb(c,L.hip,L.knee,far?2.3:2.6,col,hi);limb(c,L.knee,L.ankle,far?1.8:2.1,col,hi);
+ limb(c,L.ankle,L.toe,1.6,SH,'#ffffff');var a=[L.ankle[0],L.ankle[1]+1.7],b=[L.toe[0],L.toe[1]+1.7];limb(c,a,b,.55,SOLE);}
+function drawArm(c,a,ctxFront){var far=a.far,col=far?SKD:SK;limb(c,a.S,a.E,far?1.5:1.7,col,far?null:SKH);limb(c,a.E,a.H,far?1.4:1.55,col,far?null:SKH);dot(c,a.H,1.7,col);}
+function draw(cv,st){var c=cv.getContext('2d');c.clearRect(0,0,G,G);var front=st.view==='front';
+ c.fillStyle='#202024';c.fillRect(3,Math.round(66.8*K),G-6,1);
+ st.eq.forEach(function(q){if(['cable','pulley','bench','seat','pad','rod','bar2'].indexOf(q.k)>=0)drawEq(c,q);});
+ var farLegs=st.legs.filter(function(l){return l.far;}),nearLegs=st.legs.filter(function(l){return !l.far;});
+ if(!front&&st.legs.length===1){var l=st.legs[0];farLegs=[{hip:[l.hip[0]-2,l.hip[1]],knee:[l.knee[0]-3,l.knee[1]],ankle:[l.ankle[0]-3,l.ankle[1]],toe:[l.toe[0]-3,l.toe[1]],far:true}];}
+ var farArms=st.arms.filter(function(a){return a.far;}),nearArms=st.arms.filter(function(a){return !a.far;});
+ if(!front)farArms.forEach(function(a){drawArm(c,a);});
+ farLegs.forEach(function(l){drawLeg(c,l,front);});
+ // gövde
+ if(front){var sh=st.sh||[[23.5,23],[40.5,23]];limb(c,[32,st.S[1]+1.5],[32,st.hip[1]-2],5.3,JR,JRH);limb(c,sh[0],sh[1],2.9,JR,JRH);limb(c,[28,st.hip[1]-1],[36,st.hip[1]-1],3.2,PT,PTH);dot(c,[32,st.S[1]-1.6],1.6,SK);
+  limb(c,[32,st.S[1]+4],[32,st.hip[1]-2.5],5.4,JR);}
+ else{limb(c,st.S,[st.hip[0]*.85+st.S[0]*.15,st.hip[1]*.85+st.S[1]*.15],3.7,JR,JRH);dot(c,st.hip,3.2,PT);var n=[st.S[0]+(st.head[0]-st.S[0])*.4,st.S[1]+(st.head[1]-st.S[1])*.4];dot(c,n,1.7,SK);}
+ nearLegs.forEach(function(l){drawLeg(c,l,front);});
+ if(front)farArms.forEach(function(a){drawArm(c,a);});
+ if(!st.front)drawHead(c,st.head,front);
+ nearArms.forEach(function(a){drawArm(c,a);});
+ if(st.front)drawHead(c,st.head,front);
+ // arm shoulder cap
+ st.eq.forEach(function(q){if(['cable','pulley','bench','seat','pad','rod','bar2'].indexOf(q.k)<0)drawHeld(c,q);});
+}
+var CAPS={curl:'Dirsek sabit, ön kol yukarı kalkar, yavaş iner.',curlIncline:'Kollar sarkarak başlar, dirsekler gövdede sabit kalır.',curlPreacher:'Üst kol pedde sabit, kolu tam açıp tam kıvır.',pushdown:'Dirsekler gövdede, kol aşağı tam açılır.',ohTri:'Dirsekler yukarıda sabit, ön kol baş arkasından kalkar.',skull:'Üst kol dik, ön kol alına doğru iner ve geri kalkar.',pulldown:'Barı göğüs hizasına çek, kürek kemiklerini kapat.',rowSeated:'Dirsekler geriye, kürek kemikleri sıkışır.',rowBent:'Gövde sabit, dirsekler kalçaya doğru çekilir.',pullup:'Çene barın üstüne çıkana kadar çek, kontrollü in.',facepull:'İpi yüze çek, dirsekler yukarıda ve dışarıda.',revFly:'Kollar yanlara ve geriye açılır, omuz başları çalışır.',frontRaise:'Kol omuz hizasına kadar öne kalkar.',ohPress:'Ağırlık omuzdan başın üstüne itilir.',press:'Dirsekler gövdeye yakın, itiş göğüs hizasından.',bench:'Bar göğse iner, kontrollü yukarı itilir.',pushup:'Gövde düz, göğüs yere yaklaşır.',dips:'Gövde hafif öne eğik, dirsekler geriye bükülür.',legPress:'Dizler kilitlenmeden platformu it.',squat:'Kalça geriye ve aşağı, göğüs dik.',lunge:'Ön diz ayak hizasını geçmez, kalça dik iner.',rdl:'Kalça geriye gider, bel nötr, bar bacağa yakın.',hipThrust:'Kalça yukarı sıkılır, tepe noktada dur.',backExt:'Kalçadan menteşe, bel yerine kalça kasılır.',legExt:'Dizi tam aç, tepede bir an dur.',legCurl:'Topuk kalçaya doğru, kontrollü in.',addAbd:'Dizleri kontrollü kapat ya da aç.',calf:'Topuğu tam yukarı kaldır, aşağıda tam gerilsin.',crunch:'Omuzları yerden kaldır, karnı sık.',sideCrunch:'Gövdeyi yana bük, yan karın çalışır.',legRaise:'Bacaklar düz, bel yerden kalkmasın.',fly:'Kollar hafif bükülü, göğüs önünde birleşir.',lateral:'Kol yana, omuz hizasına kadar kalkar. Dirsek hafif bükük.',shrug:'Omuzları kulaklara çek, bir an bekle, in.'};
+window.RIG2={pose:P,pick:pick,draw:draw,G:G,norm:norm,caps:CAPS};
+})();
+
+</script>
+<script>
+(function(){
+var R=window.RIG2;if(!R)return;
+var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,cache={},open={},last=0;
+function info(n){n=n||'';if(!(n in cache))cache[n]=R.pick(n);return cache[n];}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('.ex-ic');if(!b)return;var ex=b.closest('.ex'),inp=ex&&ex.querySelector('.ex-name');if(!inp)return;open[inp.value]=!open[inp.value];last=0;});
+function frame(ts){
+  requestAnimationFrame(frame);
+  if(ts-last<(reduce?500:33))return;last=ts;
+  var t=reduce?1.3:ts/1000,list=document.querySelectorAll('.ex');
+  for(var i=0;i<list.length;i++){
+    var ex=list[i],inp=ex.querySelector('.ex-name'),btn=ex.querySelector('.ex-ic'),big=ex.querySelector('.mv-big');
+    if(!inp||!btn)continue;
+    var nm=inp.value,m=info(nm);
+    if(!m){btn.hidden=true;if(big)big.hidden=true;continue;}
+    btn.hidden=false;
+    var st=R.pose[m.f](t,m.o);R.draw(btn.firstChild,st);
+    var show=!!open[nm];btn.setAttribute('aria-expanded',show?'true':'false');
+    if(big){big.hidden=!show;if(show){R.draw(big.firstChild,st);var cap=big.lastChild,c=R.caps[m.f]||'';if(cap.textContent!==c)cap.textContent=c;}}
+  }
+}
+requestAnimationFrame(frame);
 })();
 </script>
 </body></html>
