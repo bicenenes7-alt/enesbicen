@@ -1567,10 +1567,12 @@ h1{letter-spacing:.06em}
     var row = btn.parentElement ? fxPos(host, btn) : p, top = row.t - 38;
     if (rec.type === 'kg') {
       fxBadge(host, 'kg', 'Yeni rekor · ' + rec.kg + ' kg', host.clientWidth / 2, top, 1700);
-      var m = window.RIG2 && RIG2.pick('biceps curl');
+      var nmIn = host.querySelector('.ex-name');
+      var m = window.RIG2 && (RIG2.pick(nmIn ? nmIn.value : '') || RIG2.pick('biceps curl'));
       if (m && !reduceFx) {
         var c = document.createElement('canvas'); c.width = c.height = 72; c.className = 'fx-char'; c.style.right = '4px'; c.style.top = (top - 66) + 'px'; host.appendChild(c);
-        RIG2.draw(c, RIG2.pose[m.f](1.28, m.o));
+        var t0 = performance.now();
+        (function loop() { if (!c.isConnected) return; RIG2.draw(c, RIG2.pose[m.f](((performance.now() - t0) / 1000) * 2 + .15, m.o)); requestAnimationFrame(loop); })();
         c.animate([{ transform: 'translateY(34px) scale(.4)', opacity: 0 }, { transform: 'translateY(0) scale(1.1)', opacity: 1, offset: .22 }, { transform: 'translateY(0) scale(1)', opacity: 1, offset: .8 }, { transform: 'translateY(-10px)', opacity: 0 }], { duration: 1500, easing: 'steps(12)', fill: 'forwards' }).onfinish = function () { c.remove(); };
       }
       if (!reduceFx) host.animate([{ boxShadow: '0 0 0 0 rgba(255,210,63,0)' }, { boxShadow: '0 0 22px 3px rgba(255,210,63,.75)', offset: .25 }, { boxShadow: '0 0 0 0 rgba(255,210,63,0)' }], { duration: 560 });
