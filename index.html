@@ -282,11 +282,120 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
       if (!a || !okId.test(String(a.id))) return;
       w[String(a.id)] = { date: a.date, kg: a.kg, note: a.note || '' }; nw++;
     });
+    if (data.profil && typeof data.profil === 'object') {
+      var pr = data.profil, nn = function (v, lo, hi) { return (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi) ? v : null; };
+      var po = rd('profile'); po.me = { kg: nn(pr.kg, 30, 300), cm: nn(pr.cm, 120, 230), age: nn(pr.age, 12, 100), sex: (pr.sex === 'm' || pr.sex === 'f') ? pr.sex : null, goal: nn(pr.goal, 100, 20000) };
+      wr('profile', po); emit('profile');
+    }
     wr('sessions', s); wr('bodyweight', w); emit('sessions'); emit('bodyweight');
     return { sessions: ns, weights: nw };
   };
   document.addEventListener('DOMContentLoaded', function () { if (memOnly) showWarn(); });
 })();
+</script>
+<script>
+(function (g) {
+  'use strict';
+  /* Kardiyo kalori motoru.
+     Net maliyet: aktivite başına (MET-1) ve ağırlığa göre. Dinlenme payı: kişinin tahmini dinlenme metabolizması (Mifflin-St Jeor).
+     toplam kcal/dk = (MET-1) * 3.5 * kg * 0.005 + RMR/1440
+     MET: ACSM denklemlerinden (yürüyüş, koşu, bisiklet watt) veya 2024 Compendium tablosundan. */
+  var DEF = { kg: 70, cm: 175, age: 30, sex: null };            // standart kişi (cinsiyet belirtilmedi)
+  function num(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
+  function profile(p) {
+    p = p || {}; var used = [];
+    function pick(k, ok) { var v = num(p[k]); if (v === null || !ok(v)) { used.push(k); return DEF[k]; } return v; }
+    var o = {
+      kg: pick('kg', function (v) { return v >= 30 && v <= 300; }),
+      cm: pick('cm', function (v) { return v >= 120 && v <= 230; }),
+      age: pick('age', function (v) { return v >= 12 && v <= 100; }),
+      sex: (p.sex === 'm' || p.sex === 'f') ? p.sex : null
+    };
+    if (o.sex === null) used.push('sex');
+    o.used = used; return o;
+  }
+  // Mifflin-St Jeor, kcal/gün. Cinsiyet yoksa erkek (+5) ve kadın (-161) ortalaması (-78)
+  function rmrDay(pr) { return 10 * pr.kg + 6.25 * pr.cm - 5 * pr.age + (pr.sex === 'm' ? 5 : pr.sex === 'f' ? -161 : -78); }
+  var KMH = 1000 / 60;                                            // km/sa -> m/dk
+  var SUPPORT = { none: 1, upright: 0.88, lean: 0.68 };           // bant tutunma çarpanı (tek küçük çalışma, ~%10 eğim)
+
+  function sel(list, id, def) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[def || 0]; }
+  var L = {
+    bikeLvl: [{ id: 'l50', n: 'Hafif (≈50 W)', met: 4.0 }, { id: 'l100', n: 'Orta (90–100 W)', met: 6.0 }, { id: 'l150', n: 'Orta-yoğun (126–150 W)', met: 8.0 }, { id: 'l200', n: 'Yoğun (200–229 W)', met: 10.8 }, { id: 'l250', n: 'Çok yoğun (230–250 W)', met: 12.5 }, { id: 'spin', n: 'Spin dersi', met: 9.0 }],
+    ellip: [{ id: 'mod', n: 'Orta efor', met: 5.0 }, { id: 'vig', n: 'Yoğun efor', met: 9.0 }],
+    row: [{ id: 'r100', n: '100 W altı', met: 5.0 }, { id: 'r149', n: '100–149 W', met: 7.5 }, { id: 'r199', n: '150–199 W', met: 11.0 }, { id: 'r200', n: '200 W ve üstü', met: 14.0 }, { id: 'rgen', n: 'Genel, yoğun', met: 7.3 }],
+    rope: [{ id: 'gen', n: 'İp atlama (genel)', met: 11.0 }, { id: 'j120', n: '≈120 atlama/dk', met: 9.0 }],
+    box: [{ id: 'bag', n: 'Torba (genel)', met: 5.8 }, { id: 'b60', n: 'Torba, 60 vuruş/dk', met: 7.0 }, { id: 'b120', n: 'Torba, 120 vuruş/dk', met: 8.5 }, { id: 'b180', n: 'Torba, 180 vuruş/dk', met: 10.8 }, { id: 'sim', n: 'Simüle boks raundu', met: 9.3 }, { id: 'spar', n: 'Sparring', met: 7.8 }, { id: 'ring', n: 'Ringde maç (genel)', met: 12.3 }, { id: 'kick', n: 'Kickboks', met: 7.3 }],
+    swim: [{ id: 'fs', n: 'Serbest, yavaş', met: 5.8 }, { id: 'fm', n: 'Serbest, orta (≈50 yd/dk)', met: 8.0 }, { id: 'ff', n: 'Serbest, hızlı', met: 9.8 }, { id: 'bkr', n: 'Sırtüstü, rekreasyonel', met: 4.8 }, { id: 'bkt', n: 'Sırtüstü, antrenman', met: 9.5 }, { id: 'brr', n: 'Kurbağalama, rekreasyonel', met: 5.3 }, { id: 'brt', n: 'Kurbağalama, antrenman', met: 10.3 }, { id: 'fly', n: 'Kelebek', met: 13.8 }, { id: 'lei', n: 'Keyfi yüzme', met: 6.0 }],
+    hiit: [{ id: 'hm', n: 'HIIT, orta', met: 7.0 }, { id: 'hv', n: 'HIIT, yoğun (burpee, Tabata)', met: 11.0 }, { id: 'cl', n: 'Devre, hafif', met: 3.5 }, { id: 'cm', n: 'Devre, orta', met: 5.0 }, { id: 'cv', n: 'Devre, yoğun (kettlebell)', met: 7.5 }],
+    aero: [{ id: 'gen', n: 'Aerobik (genel)', met: 7.3 }, { id: 'lo', n: 'Düşük etkili', met: 4.8 }, { id: 'hi', n: 'Yüksek etkili', met: 8.0 }, { id: 's4', n: 'Step, 10 cm', met: 5.5 }, { id: 's8', n: 'Step, 15–20 cm', met: 7.3 }, { id: 's12', n: 'Step, 25–30 cm', met: 9.0 }]
+  };
+  function bikeOutMet(kmh) { return kmh < 16.1 ? 4.0 : kmh < 19.3 ? 6.8 : kmh < 22.5 ? 8.0 : kmh < 25.7 ? 10.0 : kmh < 32.2 ? 12.0 : 16.8; }
+
+  var ACT = [
+    { id: 'walk', name: 'Yürüyüş / eğimli yürüyüş', inputs: ['dk', 'kmh', 'grade', 'support'], src: 'ACSM yürüme denklemi' },
+    { id: 'run', name: 'Koşu', inputs: ['dk', 'kmh', 'grade'], src: 'ACSM koşu denklemi' },
+    { id: 'bikeW', name: 'Bisiklet, watt biliyorum', inputs: ['dk', 'watt'], src: 'ACSM bacak ergometresi' },
+    { id: 'bikeL', name: 'Bisiklet, watt yok', inputs: ['dk', 'level:bikeLvl'], src: 'Compendium (sabit bisiklet)' },
+    { id: 'bikeO', name: 'Bisiklet, dış mekan', inputs: ['dk', 'kmh'], src: 'Compendium (hıza göre)' },
+    { id: 'ellip', name: 'Eliptik', inputs: ['dk', 'level:ellip'], src: 'Compendium' },
+    { id: 'row', name: 'Kürek makinesi', inputs: ['dk', 'level:row'], src: 'Compendium (watta göre)' },
+    { id: 'stair', name: 'Merdiven makinesi', inputs: ['dk'], src: 'Compendium', met: 9.3 },
+    { id: 'rope', name: 'İp atlama', inputs: ['dk', 'level:rope'], src: 'Compendium' },
+    { id: 'box', name: 'Boks / kickboks', inputs: ['dk', 'level:box'], src: 'Compendium' },
+    { id: 'swim', name: 'Yüzme', inputs: ['dk', 'level:swim'], src: 'Compendium' },
+    { id: 'hiit', name: 'HIIT / devre antrenmanı', inputs: ['dk', 'level:hiit'], src: 'Compendium' },
+    { id: 'aero', name: 'Aerobik / step', inputs: ['dk', 'level:aero'], src: 'Compendium' }
+  ];
+  function actOf(id) { for (var i = 0; i < ACT.length; i++) if (ACT[i].id === id) return ACT[i]; return null; }
+
+  // METs ve uyarılar
+  function metOf(id, p, kg) {
+    var w = [], met = null, vo2 = null, dist = null, S;
+    var minutes = num(p.dk);
+    if (id === 'walk' || id === 'run') {
+      var v = num(p.kmh), gr = num(p.grade) || 0; if (v === null || v <= 0) return { err: 'Hız gerekli' };
+      S = v * KMH; var G = gr / 100;
+      if (id === 'walk') {
+        vo2 = 3.5 + 0.1 * S + 1.8 * S * G;
+        if (v < 3 || v > 6) w.push('ACSM yürüme denklemi 3–6 km/sa için doğrulanmıştır; bu hız aralığın dışında, sonuç daha belirsiz.');
+        if (v >= 7) w.push('Bu hızda genelde koşu/tempolu yürüyüş olur, koşu denklemini deneyebilirsin.');
+        var k = SUPPORT[p.support] || 1;
+        if (k < 1) { vo2 = 3.5 + (vo2 - 3.5) * k; w.push('Bantta tutunma için net maliyet %' + Math.round((1 - k) * 100) + ' düşürüldü (küçük bir çalışmaya dayanır, kişiden kişiye değişir).'); }
+      } else {
+        vo2 = 3.5 + 0.2 * S + 0.9 * S * G;
+        if (v < 8) w.push('ACSM koşu denklemi 8 km/sa üstü için doğrulanmıştır; bunun altında yürüyüşü seçmek daha doğru olabilir.');
+      }
+      met = vo2 / 3.5; if (minutes !== null) dist = v * minutes / 60;
+    } else if (id === 'bikeW') {
+      var W = num(p.watt); if (W === null || W <= 0) return { err: 'Watt gerekli' };
+      vo2 = 10.8 * W / kg + 7; met = vo2 / 3.5;
+      if (W < 50 || W > 200) w.push('ACSM bisiklet denklemi 50–200 W için doğrulanmıştır.');
+    } else if (id === 'bikeO') {
+      var kv = num(p.kmh); if (kv === null || kv <= 0) return { err: 'Hız gerekli' };
+      met = bikeOutMet(kv); if (minutes !== null) dist = kv * minutes / 60;
+    } else if (id === 'stair') { met = 9.3; }
+    else {
+      var list = { bikeL: L.bikeLvl, ellip: L.ellip, row: L.row, rope: L.rope, box: L.box, swim: L.swim, hiit: L.hiit, aero: L.aero }[id];
+      if (!list) return { err: 'Bilinmeyen aktivite' };
+      met = sel(list, p.level, 0).met;
+    }
+    return { met: met, vo2: vo2, dist: dist, warn: w };
+  }
+
+  function calc(id, params, minutes, prof) {
+    var pr = profile(prof); params = params || {}; params.dk = minutes;
+    if (!actOf(id)) return { err: 'Bilinmeyen aktivite' };
+    if (!(minutes > 0)) return { err: 'Süre gerekli' };
+    var m = metOf(id, params, pr.kg); if (m.err) return m;
+    var net = Math.max(m.met - 1, 0) * 3.5 * pr.kg * 0.005;           // kcal/dk
+    var rest = rmrDay(pr) / 1440;
+    var total = (net + rest) * minutes;
+    return { kcal: total, net: net * minutes, rest: rest * minutes, met: m.met, perMin: net + rest, dist: m.dist, warn: m.warn, used: pr.used, profile: pr, rmr: rmrDay(pr) };
+  }
+  g.CARDIO = { DEF: DEF, ACT: ACT, LISTS: L, calc: calc, profile: profile, rmrDay: rmrDay, actOf: actOf, bikeOutMet: bikeOutMet };
+})(typeof window !== 'undefined' ? window : globalThis);
+
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap">
 <style>
@@ -502,6 +611,43 @@ td.wrap{white-space:normal;min-width:140px;max-width:320px;color:var(--ink-2)}
 td.acts{text-align:right}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* kardiyo */
+.cwk{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.cwk[hidden]{display:none}
+.cwk-top{display:flex;align-items:center;gap:14px}
+.cwk-n{font-family:var(--font-display);font-weight:700;font-size:38px;line-height:1;font-variant-numeric:tabular-nums}
+.cwk-n small{font-size:15px;color:var(--ink-2);margin-left:4px;font-weight:500}
+.cwk-s{color:var(--ink-2);font-size:13px;margin-top:2px}
+.cring{--p:0%;width:76px;height:76px;border-radius:50%;background:conic-gradient(var(--red) 0 var(--p),var(--surface-2) var(--p) 100%);display:grid;place-items:center;flex:none}
+.cring div{width:58px;height:58px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:16px;line-height:1}
+.cbars{display:flex;align-items:flex-end;gap:6px;height:72px}
+.cbars-w{height:110px;margin:6px 0}
+.cb{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0}
+.cb div{width:100%;background:var(--ink);border-radius:2px 2px 0 0;min-height:2px}
+.cb.today div{background:var(--red)}.cb.z div{background:var(--line)}
+.cb em{font:normal 10px/1 ui-monospace,monospace;color:var(--ink-2);margin-top:4px;white-space:nowrap}
+.cb u{text-decoration:none;font:700 9px/1 ui-monospace,monospace;margin-bottom:2px}
+.ccard{padding-top:16px}
+.ccard-head{display:flex;justify-content:space-between;align-items:center}
+.ctag{font:800 11px/1 ui-monospace,monospace;letter-spacing:.12em;background:var(--red);color:#fff;padding:5px 8px;border-radius:4px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px}
+.cwide{grid-column:1/-1}
+.field select{font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;min-height:40px;width:100%}
+.cseg{width:100%}.cseg button{flex:1;padding:5px 6px}
+.cres{display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--line);padding-top:10px}
+.cres-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cbig{font-family:var(--font-display);font-weight:700;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}
+.cbig small{font-size:16px;color:var(--ink-2);margin-left:4px;font-weight:500}
+.cchips{display:flex;gap:6px;flex-wrap:wrap}
+.cchip{border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;color:var(--ink-2);background:var(--surface-2)}.cchip b{color:var(--ink)}
+.cnote{font-size:12px;color:var(--ink-2)}
+.cwarn{background:var(--warn-soft);border:1px solid var(--warn);color:var(--warn);border-radius:var(--r);padding:8px 10px;font-size:13px}
+.sum .sumk[hidden]{display:none}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.pform-btns{display:flex;gap:8px;flex-wrap:wrap}
+#cardio-prog th,#cardio-prog td{padding:8px 8px}
+#cardio-prog td:first-child{white-space:normal;min-width:0}
+#cardio-prog .tablewrap{overflow-x:auto}
 /* set tamamlama geri bildirimi */
 .ex{position:relative}
 .fx-px{position:absolute;width:5px;height:5px;pointer-events:none;z-index:30;image-rendering:pixelated}
@@ -556,6 +702,7 @@ h1{letter-spacing:.06em}
   <main>
     <section class="log" id="view-log" aria-label="Antrenman kayıtları">
       <div class="side">
+        <div class="cwk" id="cwk" hidden></div>
         <button type="button" class="btn primary" id="new-session" disabled>+ Yeni antrenman</button>
         <div class="list" id="list"></div>
       </div>
@@ -563,6 +710,7 @@ h1{letter-spacing:.06em}
     </section>
 
     <section id="view-prog" hidden aria-label="Gelişim">
+      <div class="panel" id="cardio-prog" hidden></div>
       <div class="empty" id="prog-empty" hidden>
         <h2>Gelişim için kayıt gerekli</h2>
         <p>Antrenman sekmesinde bir egzersiz için işaretli set girdiğinde ilerleme grafiği burada görünür.</p>
@@ -603,6 +751,19 @@ h1{letter-spacing:.06em}
 
     <section id="view-body" hidden aria-label="Vücut ağırlığı">
       <div class="wbody">
+        <form class="panel" id="pform" autocomplete="off">
+          <div class="lbl">Profil · kardiyo kalorisi için</div>
+          <div class="pgrid">
+            <label class="field"><span>Kilo (kg)</span><input type="number" inputmode="decimal" step="any" min="30" max="300" id="p-kg" placeholder="70"></label>
+            <label class="field"><span>Boy (cm)</span><input type="number" inputmode="decimal" step="any" min="120" max="230" id="p-cm" placeholder="175"></label>
+            <label class="field"><span>Yaş</span><input type="number" inputmode="numeric" step="1" min="12" max="100" id="p-age" placeholder="30"></label>
+            <label class="field"><span>Cinsiyet</span><select id="p-sex"><option value="">Belirtmek istemiyorum</option><option value="m">Erkek</option><option value="f">Kadın</option></select></label>
+            <label class="field"><span>Haftalık kardiyo hedefi (kcal)</span><input type="number" inputmode="numeric" step="1" min="100" max="20000" id="p-goal" placeholder="isteğe bağlı"></label>
+          </div>
+          <div class="pform-btns"><button type="submit" class="btn primary" id="p-save" disabled>Profili kaydet</button><button type="button" class="btn" id="p-recalc" disabled>Eski kardiyoları yeni profille yeniden hesapla</button></div>
+          <p class="wmsg" id="p-msg" role="status"></p>
+          <p class="hint">Kilo en önemli etken: aşağıdaki Vücut kayıtlarındaki en yakın tarihli kilon otomatik kullanılır, yoksa buraya yazdığın kilo. Boy, yaş ve cinsiyet yalnızca dinlenme metabolizmasını ayarlar (toplamın yaklaşık %10'u). Boş bıraktıkların için standart kişi varsayılır (70 kg, 175 cm, 30 yaş, cinsiyet belirtilmedi) ve her kardiyo kartında bunu görürsün.</p>
+        </form>
         <form class="panel" id="wform" autocomplete="off">
           <div class="lbl" id="w-formtitle">Yeni ölçüm</div>
           <div class="wform">
@@ -665,8 +826,8 @@ h1{letter-spacing:.06em}
 
   var DEFAULT_NAMES = ['Bench Press', 'Squat', 'Deadlift', 'Overhead Press', 'Barbell Row', 'Lat Pulldown'];
 
-  var state = { sessions: [], weights: [], editWid: null, selectedId: null, tab: 'log', metric: 'e1rm', range: 'all', mapRange: 's', exKey: null, loaded: false };
-  var col = null, wcol = null, downloads = null, loadTimer = null, gotFresh = false, firstRendered = false, lastExampleCount = -1, curPts = [], curW = [];
+  var state = { sessions: [], weights: [], profile: {}, editWid: null, selectedId: null, tab: 'log', metric: 'e1rm', range: 'all', mapRange: 's', exKey: null, loaded: false };
+  var col = null, wcol = null, pcol = null, downloads = null, loadTimer = null, gotFresh = false, firstRendered = false, lastExampleCount = -1, curPts = [], curW = [];
   var dirty = new Set(), timers = {}, inflight = {}, again = {}, deleting = new Set(), openCfg = new Set();
 
   var byId = function (id) { return state.sessions.find(function (s) { return s.id === id; }); };
@@ -683,6 +844,7 @@ h1{letter-spacing:.06em}
       note: d.note || '',
       example: !!d.example,
       fatigue: num(d.fatigue),
+      cardio: normCardio(d.cardio),
       exercises: ex.map(function (e) {
         return {
           name: e.name || '',
@@ -694,7 +856,7 @@ h1{letter-spacing:.06em}
       })
     };
   }
-  var payload = function (s) { return { date: s.date, title: s.title, note: s.note, example: !!s.example, fatigue: s.fatigue == null ? null : s.fatigue, exercises: s.exercises }; };
+  var payload = function (s) { return { date: s.date, title: s.title, note: s.note, example: !!s.example, fatigue: s.fatigue == null ? null : s.fatigue, exercises: s.exercises, cardio: Array.isArray(s.cardio) ? s.cardio : [] }; };
 
   /* ---------- hesaplar ---------- */
   var doneSets = function (ex) { return ex.sets.filter(function (s) { return s.done !== false && num(s.kg) !== null && num(s.reps) !== null && s.reps > 0; }); };
@@ -715,7 +877,7 @@ h1{letter-spacing:.06em}
   function sessionTotals(s) {
     var ex = 0, sets = 0, vol = 0;
     s.exercises.forEach(function (e) { var st = exStats(e); if (st) { ex++; sets += st.sets.length; vol += st.volume; } });
-    return { ex: ex, sets: sets, vol: vol };
+    return { ex: ex, sets: sets, vol: vol, kcal: (s.cardio || []).reduce(function (t, c) { return t + (num(c.kcal) || 0); }, 0) };
   }
   function prevOf(session, name) {
     var key = lower(name); if (!key) return null;
@@ -812,7 +974,7 @@ h1{letter-spacing:.06em}
   function renderAll() {
     keepFocus(function () {
       renderTabs(); renderBanner(true); renderDatalist();
-      if (state.tab === 'log') { renderList(); renderEditor(); } else if (state.tab === 'prog') { renderProgress(); } else { renderBody(); }
+      if (state.tab === 'log') { renderList(); renderCwk(); renderEditor(); } else if (state.tab === 'prog') { renderProgress(); renderCardioProg(); } else { renderBody(); renderProfile(); }
     });
   }
   function renderTabs() {
@@ -841,7 +1003,7 @@ h1{letter-spacing:.06em}
       return '<button type="button" class="sess" data-id="' + esc(s.id) + '"' + (s.id === state.selectedId ? ' aria-current="true"' : '') + '>' +
         '<span class="d">' + esc(labelWeek(s.date)) + ' · ' + esc(labelShort(s.date)) + '</span>' +
         '<span class="t">' + esc(s.title || 'Adsız antrenman') + (s.example ? '<span class="badge-ex">örnek</span>' : '') + '</span>' +
-        '<span class="m">' + t.ex + ' egzersiz · ' + t.sets + ' set · ' + fmt0(t.vol) + ' kg</span></button>';
+        '<span class="m">' + t.ex + ' egzersiz · ' + t.sets + ' set · ' + fmt0(t.vol) + ' kg' + (t.kcal ? ' · ' + fmt0(t.kcal) + ' kcal' : '') + '</span></button>';
     }).join('');
   }
 
@@ -916,7 +1078,7 @@ h1{letter-spacing:.06em}
       '<label class="field fixed"><span>Tarih</span><input type="date" id="f-date" data-k="date" data-f="date" value="' + esc(s.date) + '"></label>' +
       '<label class="field grow"><span>Antrenman adı</span><input type="text" id="f-title" data-k="title" data-f="title" placeholder="Push, Pull, Bacak…" maxlength="60" value="' + esc(s.title) + '"></label>' +
       '<button type="button" class="btn danger" data-act="del-session">Antrenmanı sil</button></div>' +
-      '<div class="sum"><div><b data-sum="ex">' + t.ex + '</b><span>egzersiz</span></div><div><b data-sum="sets">' + t.sets + '</b><span>set</span></div><div><b data-sum="vol">' + fmt0(t.vol) + '</b><span>kg hacim</span></div></div>';
+      '<div class="sum"><div><b data-sum="ex">' + t.ex + '</b><span>egzersiz</span></div><div><b data-sum="sets">' + t.sets + '</b><span>set</span></div><div><b data-sum="vol">' + fmt0(t.vol) + '</b><span>kg hacim</span></div><div class="sumk"' + (t.kcal ? '' : ' hidden') + '><b data-sum="kcal">' + fmt0(t.kcal) + '</b><span>kcal kardiyo</span></div></div>';
     if (!s.exercises.length) {
       var tpls = templatesFor(s);
       html += programHtml();
@@ -927,6 +1089,7 @@ h1{letter-spacing:.06em}
       html += s.exercises.map(function (ex, ei) { return exHtml(s, ex, ei); }).join('');
       html += '<div><button type="button" class="btn" data-act="add-ex">+ Egzersiz ekle</button></div>';
     }
+    html += cardioSection(s);
     html += '<div class="note-row field"><span>Not</span><input type="text" id="f-note" data-k="note" data-f="note" maxlength="200" placeholder="Uyku, enerji, ağrı, ekipman…" value="' + esc(s.note) + '"></div>';
     html += '<div class="coach" id="coach"></div><div class="coach" id="muscle"></div>';
     el.innerHTML = html;
@@ -935,7 +1098,7 @@ h1{letter-spacing:.06em}
   function updateDerived(s) {
     var t = sessionTotals(s);
     var set = function (k, v) { var n = document.querySelector('[data-sum="' + k + '"]'); if (n) n.textContent = v; };
-    set('ex', t.ex); set('sets', t.sets); set('vol', fmt0(t.vol));
+    set('ex', t.ex); set('sets', t.sets); set('vol', fmt0(t.vol)); set('kcal', fmt0(t.kcal)); var kn = document.querySelector('[data-sum="kcal"]'); if (kn) kn.parentNode.hidden = !t.kcal; renderCwk();
     s.exercises.forEach(function (ex, ei) { var n = document.querySelector('[data-exstat="' + ei + '"]'); if (n) n.innerHTML = exStatHtml(s, ex); });
     renderList(); renderBanner(false); renderCoach(s); renderMuscle(s);
   }
@@ -1499,6 +1662,166 @@ h1{letter-spacing:.06em}
     state.range = b.dataset.range; renderProgress();
   });
 
+  /* ---------- kardiyo ---------- */
+  var CDEF = { walk: { kmh: 5, grade: 0, support: 'none' }, run: { kmh: 10, grade: 0 }, bikeW: { watt: 100 }, bikeL: { level: 'l100' }, bikeO: { kmh: 20 }, ellip: { level: 'mod' }, row: { level: 'r100' }, stair: {}, rope: { level: 'gen' }, box: { level: 'bag' }, swim: { level: 'fs' }, hiit: { level: 'hm' }, aero: { level: 'gen' } };
+  var CLAB = { dk: ['Süre', 'dk'], kmh: ['Hız', 'km/sa'], grade: ['Eğim', '%'], watt: ['Güç', 'watt'] };
+  var MISS = { kg: 'kilo', cm: 'boy', age: 'yaş', sex: 'cinsiyet' };
+  var SUPL = [['none', 'Tutunmadım'], ['upright', 'Dik tutundum'], ['lean', 'Yaslandım']];
+  function cid() { return 'c' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function dayKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function profWeight(date) {
+    var w = state.weights, best = null, i;
+    for (i = 0; i < w.length; i++) { if (w[i].date <= date) best = w[i]; }
+    if (best) return { kg: best.kg, src: 'Vücut kaydı, ' + labelShort(best.date) };
+    var p = state.profile || {};
+    if (num(p.kg)) return { kg: p.kg, src: 'profil' };
+    if (w.length) return { kg: w[0].kg, src: 'Vücut kaydı, ' + labelShort(w[0].date) };
+    return { kg: null, src: 'varsayılan' };
+  }
+  function cardioStamp(c, date) {
+    var p = state.profile || {}, w = profWeight(date);
+    var r = CARDIO.calc(c.act, JSON.parse(JSON.stringify(c.p || {})), num(c.dk), { kg: w.kg, cm: p.cm, age: p.age, sex: p.sex });
+    if (r.err) { c.err = r.err; c.kcal = null; c.met = c.net = c.rest = c.dist = null; c.warn = []; c.used = []; return; }
+    c.err = null; c.kcal = Math.round(r.kcal); c.met = Math.round(r.met * 10) / 10; c.net = Math.round(r.net); c.rest = Math.round(r.rest);
+    c.dist = r.dist == null ? null : Math.round(r.dist * 100) / 100; c.warn = r.warn; c.used = r.used; c.wkg = r.profile.kg;
+    c.wsrc = r.used.indexOf('kg') >= 0 ? 'varsayılan' : w.src;
+  }
+  function newCardio(s) {
+    var last = null;
+    state.sessions.forEach(function (x) { (x.cardio || []).forEach(function (c) { if (!last || x.date >= last.d) last = { d: x.date, c: c }; }); });
+    var c = last ? { id: cid(), act: last.c.act, dk: last.c.dk || 30, p: JSON.parse(JSON.stringify(last.c.p || {})) } : { id: cid(), act: 'walk', dk: 30, p: JSON.parse(JSON.stringify(CDEF.walk)) };
+    cardioStamp(c, s.date); return c;
+  }
+  function cardioResHtml(c) {
+    if (c.err || c.kcal == null) return '<div class="cwarn">' + esc(c.err || 'Bilgileri tamamla') + '</div>';
+    var h = '<div class="cres-row"><div class="cbig">' + fmt0(c.kcal) + '<small>kcal</small></div><div class="cchips"><span class="cchip">MET <b>' + fmt(c.met) + '</b></span>';
+    if (c.dist != null) h += '<span class="cchip"><b>' + fmt(c.dist) + '</b> km</span>';
+    h += '<span class="cchip">net <b>' + fmt0(c.net) + '</b> + dinlenme <b>' + fmt0(c.rest) + '</b></span></div></div>';
+    (c.warn || []).forEach(function (w) { h += '<div class="cwarn">' + esc(w) + '</div>'; });
+    var used = c.used || [], note = 'Kilo: ' + fmt(c.wkg || 70) + ' kg (' + esc(c.wsrc || 'varsayılan') + '). ';
+    if (used.length) note += 'Eksik profil bilgisi (' + used.map(function (k) { return MISS[k]; }).join(', ') + ') için standart kişi varsayıldı; Vücut sekmesinde girersen sonuç kişiselleşir. ';
+    else note += 'Profilin kullanıldı. ';
+    return h + '<div class="cnote">' + note + 'Sonuç yaklaşık ±%20 sapabilir.</div>';
+  }
+  function cardioCard(s, c, ci) {
+    var a = CARDIO.actOf(c.act) || CARDIO.ACT[0], at = ' data-ci="' + ci + '"';
+    var opts = CARDIO.ACT.map(function (x) { return '<option value="' + x.id + '"' + (x.id === a.id ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
+    var fields = a.inputs.map(function (k) {
+      if (k === 'support') return '';
+      if (k.indexOf('level:') === 0) {
+        var list = CARDIO.LISTS[k.split(':')[1]] || [];
+        return '<label class="field cwide"><span>Efor / tür</span><select data-cf="level"' + at + '>' + list.map(function (o) { return '<option value="' + o.id + '"' + ((c.p || {}).level === o.id ? ' selected' : '') + '>' + esc(o.n) + '</option>'; }).join('') + '</select></label>';
+      }
+      var v = k === 'dk' ? c.dk : (c.p || {})[k];
+      return '<label class="field"><span>' + CLAB[k][0] + ' (' + CLAB[k][1] + ')</span><input type="number" inputmode="decimal" step="any" min="0" data-cf="' + k + '"' + at + ' value="' + (v == null ? '' : v) + '"></label>';
+    }).join('');
+    var sup = a.inputs.indexOf('support') >= 0 ? '<div class="field cwide"><span>Bantta tutunma (isteğe bağlı)</span><div class="seg cseg" role="group" aria-label="Bantta tutunma">' +
+      SUPL.map(function (o) { return '<button type="button" data-act="c-sup"' + at + ' data-v="' + o[0] + '" aria-pressed="' + (((c.p || {}).support || 'none') === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div></div>' : '';
+    return '<article class="ex ccard"><div class="ccard-head"><span class="ctag">KARDİYO</span><button type="button" class="btn small danger" data-act="del-cardio"' + at + '>Sil</button></div>' +
+      '<label class="field"><span>Aktivite</span><select data-cf="act"' + at + '>' + opts + '</select></label>' +
+      '<div class="cgrid">' + fields + '</div>' + sup + '<div class="cres" data-cres="' + ci + '">' + cardioResHtml(c) + '</div></article>';
+  }
+  function cardioSection(s) {
+    return (s.cardio || []).map(function (c, ci) { return cardioCard(s, c, ci); }).join('') + '<div><button type="button" class="btn" data-act="add-cardio">+ Kardiyo ekle</button></div>';
+  }
+  function updateCardioUi(s, ci) {
+    var c = s.cardio[ci], n = document.querySelector('[data-cres="' + ci + '"]');
+    if (n) n.innerHTML = cardioResHtml(c);
+    var t = sessionTotals(s), k = document.querySelector('[data-sum="kcal"]');
+    if (k) { k.textContent = fmt0(t.kcal); k.parentNode.hidden = !t.kcal; }
+    renderList(); renderCwk();
+  }
+  function onCardioInput(t, s) {
+    var ci = +t.dataset.ci, c = (s.cardio || [])[ci], k = t.dataset.cf; if (!c) return;
+    touch(s);
+    if (k === 'dk') c.dk = toNum(t.value);
+    else if (k === 'level') { c.p = c.p || {}; c.p.level = t.value; }
+    else { c.p = c.p || {}; c.p[k] = toNum(t.value); }
+    cardioStamp(c, s.date); scheduleSave(s.id); updateCardioUi(s, ci);
+  }
+  function cardioByDay() {
+    var m = {};
+    state.sessions.forEach(function (s) { if (s.example) return; var k = 0; (s.cardio || []).forEach(function (c) { k += num(c.kcal) || 0; }); if (k) m[s.date] = (m[s.date] || 0) + k; });
+    return m;
+  }
+  function renderCwk() {
+    var el = $('#cwk'), m = cardioByDay();
+    if (!Object.keys(m).length) { el.hidden = true; el.innerHTML = ''; return; }
+    var now = parseISO(isoToday()), days = [], tot = 0, cnt = 0, mins = 0, i;
+    for (i = 6; i >= 0; i--) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), k = dayKey(d); days.push({ k: k, v: m[k] || 0, lab: dWeek.format(d).slice(0, 3) }); tot += m[k] || 0; }
+    var from = days[0].k;
+    state.sessions.forEach(function (s) { if (s.example || s.date < from || s.date > days[6].k) return; (s.cardio || []).forEach(function (c) { if (num(c.kcal) !== null) { cnt++; mins += num(c.dk) || 0; } }); });
+    var max = Math.max.apply(null, days.map(function (x) { return x.v; })) || 1, goal = num((state.profile || {}).goal);
+    var left = goal > 0
+      ? '<div class="cring" style="--p:' + Math.min(100, Math.round(tot / goal * 100)) + '%"><div>' + fmt0(tot) + '</div></div>'
+      : '';
+    el.hidden = false;
+    el.innerHTML = '<div class="cwk-top">' + left + '<div><div class="lbl">Kardiyo · son 7 gün</div><div class="cwk-n">' + fmt0(tot) + '<small>kcal</small></div>' +
+      '<div class="cwk-s">' + cnt + ' kardiyo · ' + fmt0(mins) + ' dk' + (goal > 0 ? ' · hedef ' + fmt0(goal) : '') + '</div></div></div>' +
+      '<div class="cbars">' + days.map(function (x, j) { return '<div class="cb' + (j === 6 ? ' today' : '') + (x.v ? '' : ' z') + '"><u>' + (x.v ? fmt0(x.v) : '') + '</u><div style="height:' + (x.v ? Math.max(8, x.v / max * 100) : 3) + '%"></div><em>' + esc(x.lab) + '</em></div>'; }).join('') + '</div>';
+  }
+  function weekStart(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+  function renderCardioProg() {
+    var el = $('#cardio-prog'), rows = [];
+    state.sessions.forEach(function (s) { if (s.example) return; (s.cardio || []).forEach(function (c) { if (num(c.kcal) !== null) rows.push({ d: parseISO(s.date), c: c }); }); });
+    if (!rows.length) { el.hidden = true; el.innerHTML = ''; return; }
+    var base = weekStart(new Date()), weeks = [], i, acts = {};
+    for (i = 7; i >= 0; i--) weeks.push({ st: new Date(base.getFullYear(), base.getMonth(), base.getDate() - 7 * i), v: 0 });
+    rows.forEach(function (r) {
+      var idx = Math.round((weekStart(r.d) - weeks[0].st) / 604800000); if (idx < 0 || idx > 7) return;
+      weeks[idx].v += r.c.kcal;
+      var a = CARDIO.actOf(r.c.act), nm = a ? a.name : r.c.act, o = acts[nm] || (acts[nm] = { n: 0, m: 0, k: 0 }); o.n++; o.m += num(r.c.dk) || 0; o.k += r.c.kcal;
+    });
+    var max = Math.max.apply(null, weeks.map(function (w) { return w.v; })) || 1;
+    el.hidden = false;
+    el.innerHTML = '<div class="lbl">Kardiyo kalorisi · haftalık (son 8 hafta)</div><div class="cbars cbars-w">' + weeks.map(function (w, j) {
+      return '<div class="cb' + (j === 7 ? ' today' : '') + (w.v ? '' : ' z') + '"><u>' + (w.v ? fmt0(w.v) : '') + '</u><div style="height:' + (w.v ? Math.max(8, w.v / max * 100) : 3) + '%"></div><em>' + esc(dShort.format(w.st)) + '</em></div>'; }).join('') + '</div>' +
+      '<div class="tablewrap"><table><thead><tr><th>Aktivite</th><th>Seans</th><th>Süre</th><th>kcal</th></tr></thead><tbody>' +
+      Object.keys(acts).sort(function (a, b) { return acts[b].k - acts[a].k; }).map(function (k) { return '<tr><td>' + esc(k) + '</td><td>' + acts[k].n + '</td><td>' + fmt0(acts[k].m) + ' dk</td><td><b>' + fmt0(acts[k].k) + '</b></td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<p class="hint">Çubuklar Pazartesi başlayan haftaların toplamı. Son çubuk bu hafta.</p>';
+  }
+  function renderProfile() {
+    var p = state.profile || {}, f = $('#pform'); if (!f || f.contains(document.activeElement)) return;
+    var set = function (id, v) { $(id).value = v == null ? '' : v; };
+    set('#p-kg', p.kg); set('#p-cm', p.cm); set('#p-age', p.age); set('#p-goal', p.goal); $('#p-sex').value = p.sex === 'm' || p.sex === 'f' ? p.sex : '';
+    var w = state.weights; $('#p-kg').placeholder = w.length ? fmt(w[w.length - 1].kg) + ' (son ölçüm)' : '70';
+  }
+  function onPSnap(snap) {
+    var me = null; snap.docs.forEach(function (d) { if (d.id === 'me') me = d.data(); });
+    var before = JSON.stringify(state.profile); state.profile = me || {};
+    if (before !== JSON.stringify(state.profile)) { if (state.tab === 'body') renderProfile(); renderCwk(); }
+  }
+  function pnum(id, lo, hi, what) {
+    var raw = $(id).value.trim(); if (raw === '') return { v: null };
+    var n = toNum(raw); if (n === null || n < lo || n > hi) return { err: what + ' ' + lo + ' ile ' + hi + ' arasında olmalı.' };
+    return { v: n };
+  }
+  $('#pform').addEventListener('submit', async function (e) {
+    e.preventDefault(); var msg = $('#p-msg'); if (!pcol) return;
+    var a = pnum('#p-kg', 30, 300, 'Kilo'), b = pnum('#p-cm', 120, 230, 'Boy'), c = pnum('#p-age', 12, 100, 'Yaş'), g = pnum('#p-goal', 100, 20000, 'Hedef');
+    var bad = a.err || b.err || c.err || g.err; if (bad) { msg.textContent = bad; return; }
+    var sx = $('#p-sex').value;
+    try {
+      await pcol.doc('me').set({ kg: a.v, cm: b.v, age: c.v, sex: sx === 'm' || sx === 'f' ? sx : null, goal: g.v });
+      msg.textContent = 'Profil kaydedildi. Yeni kardiyolar bu değerleri kullanır; eski kayıtlar için aşağıdaki düğmeyle yeniden hesaplatabilirsin.';
+    } catch (err) { msg.textContent = 'Profil kaydedilemedi.'; }
+  });
+  $('#p-recalc').addEventListener('click', function () {
+    var n = 0; state.sessions.forEach(function (s) { if (s.example || !(s.cardio || []).length) return; s.cardio.forEach(function (c) { cardioStamp(c, s.date); n++; }); touch(s); scheduleSave(s.id); });
+    $('#p-msg').textContent = n ? n + ' kardiyo kaydı güncel profille yeniden hesaplandı.' : 'Yeniden hesaplanacak kardiyo kaydı yok.';
+    renderCwk(); if (state.tab === 'log') renderEditor();
+  });
+
+  function normCardio(a) {
+    if (!Array.isArray(a)) return [];
+    return a.filter(function (c) { return c && typeof c === 'object' && CARDIO.actOf(c.act); }).map(function (c) {
+      var p = {};
+      if (c.p && typeof c.p === 'object') { ['kmh', 'grade', 'watt'].forEach(function (k) { if (num(c.p[k]) !== null) p[k] = c.p[k]; }); if (typeof c.p.level === 'string') p.level = c.p.level; if (typeof c.p.support === 'string') p.support = c.p.support; }
+      return { id: String(c.id || cid()), act: c.act, dk: num(c.dk), p: p, kcal: num(c.kcal), met: num(c.met), net: num(c.net), rest: num(c.rest), dist: num(c.dist), wkg: num(c.wkg), wsrc: typeof c.wsrc === 'string' ? c.wsrc : '', err: typeof c.err === 'string' ? c.err : null,
+        warn: Array.isArray(c.warn) ? c.warn.filter(function (w) { return typeof w === 'string'; }) : [], used: Array.isArray(c.used) ? c.used.filter(function (k) { return MISS[k]; }) : [] };
+    });
+  }
+
   /* ---------- set tamamlama geri bildirimi ---------- */
   var reduceFx = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   // Rekor: yalnızca geçmişte kaydı olan harekette. Önce ağırlık, sonra aynı kiloda tekrar.
@@ -1599,6 +1922,9 @@ h1{letter-spacing:.06em}
     }
     else if (act === 'del-ex') { if (!armed(b, 'Emin misin?')) return; s.exercises.splice(ei, 1); openCfg.clear(); commit(s); }
     else if (act === 'del-session') { if (!armed(b, 'Emin misin? Sil')) return; deleteSession(s.id); }
+    else if (act === 'add-cardio') { s.cardio = s.cardio || []; s.cardio.push(newCardio(s)); commit(s); }
+    else if (act === 'del-cardio') { if (!armed(b, 'Emin misin?')) return; s.cardio.splice(+b.dataset.ci, 1); commit(s); }
+    else if (act === 'c-sup') { var cc = s.cardio[+b.dataset.ci]; if (cc) { cc.p = cc.p || {}; cc.p.support = b.dataset.v; cardioStamp(cc, s.date); commit(s); } }
     else if (act === 'maprange') { state.mapRange = b.dataset.v === 'c' ? 'c' : 's'; renderMuscle(s); }
     else if (act === 'fatigue') { var fv = +b.dataset.v; s.fatigue = s.fatigue === fv ? null : fv; commit(s); }
     else if (act === 'add-side') {
@@ -1614,6 +1940,7 @@ h1{letter-spacing:.06em}
   });
   editor.addEventListener('input', function (e) {
     var t = e.target, f = t.dataset.f, s = byId(state.selectedId);
+    if (t.dataset.cf !== undefined && t.dataset.cf !== 'act') { if (s) onCardioInput(t, s); return; }
     if (!f || !s) return;
     touch(s);
     if (t.dataset.si !== undefined) {
@@ -1632,6 +1959,7 @@ h1{letter-spacing:.06em}
   });
   editor.addEventListener('change', function (e) {
     var t = e.target, f = t.dataset.f, s = byId(state.selectedId);
+    if (t.dataset.cf === 'act' && s) { var cc = (s.cardio || [])[+t.dataset.ci]; if (cc) { touch(s); cc.act = t.value; cc.p = JSON.parse(JSON.stringify(CDEF[t.value] || {})); cardioStamp(cc, s.date); commit(s); } return; }
     if (!f || !s) return;
     if (f === 'date') { sortSessions(); renderAll(); }
     else if (f === 'name' || f === 'min' || f === 'max' || f === 'step') renderAll();
@@ -1734,7 +2062,8 @@ h1{letter-spacing:.06em}
     var data = {
       uygulama: 'Antrenman Defteri', yedekTarihi: new Date().toISOString(),
       antrenmanlar: state.sessions.map(function (s) { var p = payload(s); p.id = s.id; return p; }),
-      vucutAgirligi: state.weights.map(function (w) { return { id: w.id, date: w.date, kg: w.kg, note: w.note }; })
+      vucutAgirligi: state.weights.map(function (w) { return { id: w.id, date: w.date, kg: w.kg, note: w.note }; }),
+      profil: state.profile || {}
     };
     try {
       await downloads.save({ filename: 'antrenman-defteri-yedek-' + isoToday() + '.json', data: JSON.stringify(data, null, 2) });
@@ -1774,6 +2103,8 @@ h1{letter-spacing:.06em}
     $('#new-session').disabled = false;
     wcol = db.collection('bodyweight');
     $('#w-save').disabled = false;
+    pcol = db.collection('profile'); $('#p-save').disabled = false; $('#p-recalc').disabled = false;
+    pcol.onSnapshot(onPSnap, function () {});
     if (downloads) $('#backup').hidden = false;
     wcol.onSnapshot(onWSnap, function (err) { showNotice('Kilo kayıtları okunamadı (' + ((err && err.code) || 'hata') + ').'); });
     loadTimer = setTimeout(function () { if (!gotFresh) showNotice('Kayıtlara şu an ulaşılamıyor. Bağlantı gelince otomatik yüklenir.'); }, 10000);
