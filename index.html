@@ -329,6 +329,8 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
     swim: [{ id: 'fs', n: 'Serbest, yavaş', met: 5.8 }, { id: 'fm', n: 'Serbest, orta (≈50 yd/dk)', met: 8.0 }, { id: 'ff', n: 'Serbest, hızlı', met: 9.8 }, { id: 'bkr', n: 'Sırtüstü, rekreasyonel', met: 4.8 }, { id: 'bkt', n: 'Sırtüstü, antrenman', met: 9.5 }, { id: 'brr', n: 'Kurbağalama, rekreasyonel', met: 5.3 }, { id: 'brt', n: 'Kurbağalama, antrenman', met: 10.3 }, { id: 'fly', n: 'Kelebek', met: 13.8 }, { id: 'lei', n: 'Keyfi yüzme', met: 6.0 }],
     hiit: [{ id: 'hm', n: 'HIIT, orta', met: 7.0 }, { id: 'hv', n: 'HIIT, yoğun (burpee, Tabata)', met: 11.0 }, { id: 'cl', n: 'Devre, hafif', met: 3.5 }, { id: 'cm', n: 'Devre, orta', met: 5.0 }, { id: 'cv', n: 'Devre, yoğun (kettlebell)', met: 7.5 }],
     dance: [{ id: 'zc', n: 'Zumba, grup dersi', met: 6.5 }, { id: 'zh', n: 'Zumba, evde video', met: 5.5 }, { id: 'sv', n: 'Salsa, videoyla', met: 6.3 }, { id: 'sp', n: 'Salsa, partnerle', met: 4.8 }, { id: 'bs', n: 'Salon dansı, yavaş (vals, fokstrot)', met: 3.0 }, { id: 'br', n: 'Salon dansı, eğlence amaçlı', met: 6.0 }, { id: 'bf', n: 'Salon dansı, hızlı', met: 5.5 }, { id: 'nc', n: 'Kulüp / halk oyunu, yoğun (disko, line dance)', met: 9.8 }, { id: 'ct', n: 'Çağdaş dans', met: 3.8 }, { id: 'jz', n: 'Caz dansı', met: 4.5 }, { id: 'bl', n: 'Bale / modern / caz, ders ya da prova', met: 5.0 }],
+    yoga: [{ id: 'yh', n: 'Yoga, Hatha', met: 2.3 }, { id: 'yv', n: 'Yoga, Vinyasa', met: 2.7 }, { id: 'yp', n: 'Yoga, güç yogası (Compendium tahmini)', met: 4.0 }, { id: 'yi', n: 'Yoga, Hatha yüksek tempo', met: 8.0 }],
+    sport: [{ id: 'bg', n: 'Basketbol, genel', met: 7.5 }, { id: 'bm', n: 'Basketbol, maç', met: 8.0 }, { id: 'bsh', n: 'Basketbol, atış çalışması', met: 5.0 }, { id: 'fc', n: 'Futbol, halı saha / eğlence', met: 7.0 }, { id: 'fk', n: 'Futbol, rekabetçi maç', met: 9.5 }, { id: 'ts', n: 'Tenis, tekler', met: 8.0 }, { id: 'td', n: 'Tenis, çiftler', met: 6.0 }, { id: 'tg', n: 'Tenis, orta tempo', met: 6.8 }, { id: 'bds', n: 'Badminton, eğlence', met: 5.5 }, { id: 'bdc', n: 'Badminton, rekabetçi', met: 7.0 }, { id: 'vg', n: 'Voleybol, genel', met: 4.0 }, { id: 'vc', n: 'Voleybol, salon maçı', met: 6.0 }, { id: 'vn', n: 'Voleybol, rekabetsiz', met: 3.0 }, { id: 'tt', n: 'Masa tenisi', met: 4.0 }, { id: 'sq', n: 'Squash', met: 7.3 }],
     pilates: [{ id: 'pm', n: 'Pilates, klasik mat', met: 1.8 }, { id: 'pg', n: 'Pilates, genel', met: 2.8 }, { id: 'pd', n: 'Pound (Pilates + davul çubuğu)', met: 8.5 }],
     aero: [{ id: 'gen', n: 'Aerobik (genel)', met: 7.3 }, { id: 'lo', n: 'Düşük etkili', met: 4.8 }, { id: 'hi', n: 'Yüksek etkili', met: 8.0 }, { id: 's4', n: 'Step, 10 cm', met: 5.5 }, { id: 's8', n: 'Step, 15–20 cm', met: 7.3 }, { id: 's12', n: 'Step, 25–30 cm', met: 9.0 }]
   };
@@ -350,7 +352,9 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
     { id: 'aero', name: 'Aerobik / step', inputs: ['dk', 'level:aero'], src: 'Compendium' },
     { id: 'spin', name: 'Spinning (spin dersi)', inputs: ['dk'], src: 'Compendium', met: 9.0 },
     { id: 'dance', name: 'Dans / Zumba', inputs: ['dk', 'level:dance'], src: 'Compendium' },
-    { id: 'pilates', name: 'Pilates', inputs: ['dk', 'level:pilates'], src: 'Compendium' }
+    { id: 'pilates', name: 'Pilates', inputs: ['dk', 'level:pilates'], src: 'Compendium' },
+    { id: 'yoga', name: 'Yoga', inputs: ['dk', 'level:yoga'], src: 'Compendium' },
+    { id: 'sport', name: 'Spor (basketbol, futbol, tenis…)', inputs: ['dk', 'level:sport'], src: 'Compendium' }
   ];
   function actOf(id) { for (var i = 0; i < ACT.length; i++) if (ACT[i].id === id) return ACT[i]; return null; }
 
@@ -382,7 +386,7 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
     } else if (id === 'stair') { met = 9.3; }
     else if (id === 'spin') { met = 9.0; }
     else {
-      var list = { bikeL: L.bikeLvl, ellip: L.ellip, row: L.row, rope: L.rope, box: L.box, swim: L.swim, hiit: L.hiit, aero: L.aero, dance: L.dance, pilates: L.pilates }[id];
+      var list = { bikeL: L.bikeLvl, ellip: L.ellip, row: L.row, rope: L.rope, box: L.box, swim: L.swim, hiit: L.hiit, aero: L.aero, dance: L.dance, pilates: L.pilates, yoga: L.yoga, sport: L.sport }[id];
       if (!list) return { err: 'Bilinmeyen aktivite' };
       met = sel(list, p.level, 0).met;
     }
@@ -1669,7 +1673,7 @@ h1{letter-spacing:.06em}
   });
 
   /* ---------- kardiyo ---------- */
-  var CDEF = { walk: { kmh: 5, grade: 0, support: 'none' }, run: { kmh: 10, grade: 0 }, bikeW: { watt: 100 }, bikeL: { level: 'l100' }, bikeO: { kmh: 20 }, ellip: { level: 'mod' }, row: { level: 'r100' }, stair: {}, rope: { level: 'gen' }, box: { level: 'bag' }, swim: { level: 'fs' }, hiit: { level: 'hm' }, aero: { level: 'gen' }, spin: {}, dance: { level: 'zc' }, pilates: { level: 'pg' } };
+  var CDEF = { walk: { kmh: 5, grade: 0, support: 'none' }, run: { kmh: 10, grade: 0 }, bikeW: { watt: 100 }, bikeL: { level: 'l100' }, bikeO: { kmh: 20 }, ellip: { level: 'mod' }, row: { level: 'r100' }, stair: {}, rope: { level: 'gen' }, box: { level: 'bag' }, swim: { level: 'fs' }, hiit: { level: 'hm' }, aero: { level: 'gen' }, spin: {}, dance: { level: 'zc' }, pilates: { level: 'pg' }, yoga: { level: 'yh' }, sport: { level: 'fc' } };
   var CLAB = { dk: ['Süre', 'dk'], kmh: ['Hız', 'km/sa'], grade: ['Eğim', '%'], watt: ['Güç', 'watt'] };
   var MISS = { kg: 'kilo', cm: 'boy', age: 'yaş', sex: 'cinsiyet' };
   var SUPL = [['none', 'Tutunmadım'], ['upright', 'Dik tutundum'], ['lean', 'Yaslandım']];
