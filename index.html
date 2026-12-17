@@ -1836,15 +1836,15 @@ h1{letter-spacing:.06em}
       '<div class="cwk-s">' + cnt + ' kardiyo · ' + fmt0(mins) + ' dk' + (goal > 0 ? ' · hedef ' + fmt0(goal) : '') + '</div></div></div>' +
       '<div class="cbars">' + days.map(function (x, j) { return '<div class="cb' + (j === 6 ? ' today' : '') + (x.v ? '' : ' z') + '"><u>' + (x.v ? fmt0(x.v) : '') + '</u><div style="height:' + (x.v ? Math.max(8, x.v / max * 100) : 3) + '%"></div><em>' + esc(x.lab) + '</em></div>'; }).join('') + '</div>';
   }
-  function weekStart(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+  function cWeekStart(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
   function renderCardioProg() {
     var el = $('#cardio-prog'), rows = [];
     state.sessions.forEach(function (s) { if (s.example) return; (s.cardio || []).forEach(function (c) { if (num(c.kcal) !== null) rows.push({ d: parseISO(s.date), c: c }); }); });
     if (!rows.length) { el.hidden = true; el.innerHTML = ''; return; }
-    var base = weekStart(new Date()), weeks = [], i, acts = {};
+    var base = cWeekStart(new Date()), weeks = [], i, acts = {};
     for (i = 7; i >= 0; i--) weeks.push({ st: new Date(base.getFullYear(), base.getMonth(), base.getDate() - 7 * i), v: 0 });
     rows.forEach(function (r) {
-      var idx = Math.round((weekStart(r.d) - weeks[0].st) / 604800000); if (idx < 0 || idx > 7) return;
+      var idx = Math.round((cWeekStart(r.d) - weeks[0].st) / 604800000); if (idx < 0 || idx > 7) return;
       weeks[idx].v += r.c.kcal;
       var a = CARDIO.actOf(r.c.act), nm = a ? a.name : r.c.act, o = acts[nm] || (acts[nm] = { n: 0, m: 0, k: 0 }); o.n++; o.m += num(r.c.dk) || 0; o.k += r.c.kcal;
     });
