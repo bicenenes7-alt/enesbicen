@@ -595,6 +595,12 @@ tr:last-child td{border-bottom:0}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:12px;height:12px;border-radius:2px;display:inline-block;border:1px solid var(--line)}
 .legend i.ln{background:var(--line)}
+.msrc{margin-top:4px;font-size:13px;color:var(--ink-2)}
+.msrc summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.msrc ul{margin:8px 0 0;padding-left:18px}
+.msrc li{margin:6px 0;line-height:1.4}
+.msrc a{color:var(--ink);text-underline-offset:2px}
+.msrc .ev{font-size:11px;font-weight:800;letter-spacing:.04em;padding:1px 5px;border:1px solid var(--line);border-radius:3px;white-space:nowrap;margin-right:4px}
 .mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:2px 22px}
 .mrow{display:flex;align-items:center;gap:8px;font-size:14px;padding-block:5px;border-bottom:1px solid var(--line);min-width:0}
 .mrow .dot{width:10px;height:10px;border-radius:50%;flex:none}
@@ -1296,10 +1302,55 @@ h1{letter-spacing:.06em}
       if (chg <= -5) tips.push({ k: 'warn', t: 'Tahmini 1TM önceki antrenmana göre %' + fmt(Math.abs(chg)) + ' düştü (' + fmt(pv.st.e1rm) + ' → ' + fmt(st.e1rm) + ' kg). Uyku, toparlanma ve bu harekete gelmeden önceki yorgunluğa bak.' });
       else if (chg >= 3) tips.push({ k: 'up', t: 'Tahmini 1TM önceki antrenmana göre %' + fmt(chg) + ' arttı.' });
     }
+    var hk = lower(baseName(ex.name)), hist = hk ? historyFor(hk).filter(function (h) { return h.s.date <= s.date; }) : [];
+    if (hist.length >= 4 && hist[hist.length - 1].s.id === s.id && !(cap && top >= cap - 1e-9)) {
+      var l3 = hist.slice(-3), ea = hist.slice(0, -3), pick = function (a) { return Math.max.apply(null, a.map(function (h) { return h.st.e1rm; })); };
+      var bl = pick(l3), be = pick(ea), span = Math.round((parseISO(l3[2].s.date) - parseISO(l3[0].s.date)) / 86400000);
+      if (bl <= be * 1.01 && span >= 7) tips.push({ k: 'warn', t: 'Son 3 antrenmanda tahmini 1TM ilerlemedi (daha önceki en iyi ' + fmt(be) + ' kg). Önce yorgunluğa bak: sürekli RIR 0 yorgunluk biriktirir. Setleri RIR 1–2\'de bitirip dinlenmeyi uzat, olmazsa tekrar aralığını genişlet ya da hareketin bir varyasyonuna geç.' });
+    }
+    if (rirs.length >= 3) {
+      var avgR = rirs.reduce(function (a, b) { return a + b; }, 0) / rirs.length;
+      if (avgR >= 3.5) tips.push({ k: 'info', t: 'Ortalama RIR ' + fmt(avgR) + ': setler yeterince zorlamıyor olabilir (RIR 4 ve üstü setler kas haritasında yarım sayılır). Son setlerde 1–2 tekrar bırakacak kadar kilo ya da tekrar ekle.' });
+    }
     if (reps.length >= 2 && first - lastR >= 3) tips.push({ k: 'warn', t: 'Setler arası düşüş yüksek (' + first + ' → ' + lastR + '): dinlenmeyi 2–3 dakikaya çıkar.' });
     if (rirs.length >= 3 && rirs.every(function (v) { return v === 0; })) tips.push({ k: 'info', t: 'Tüm setler RIR 0: ilk setlerde 1 tekrar bırakıp son seti sonuna götürmek yorgunluğu ve setler arası düşüşü azaltır.' });
     if (sets.length >= 5) tips.push({ k: 'info', t: sets.length + ' set yaptın: çoğu hareket için 3–4 set yeter, fazlası yorgunluğu artırır, kazancı azaltır.' });
     return tips.slice(0, 3);
+  }
+  var MUSCLE_FIX = {
+    yan_omuz: 'kablo ya da dambıl lateral raise (ikisi benzer büyüme verdi, Larsen 2025)', arka_omuz: 'reverse pec deck ya da ters kablo fly', gogus_ust: '30° eğimli press (Rodríguez-Ridao 2020)',
+    gogus_alt: 'düz press ya da pec fly', kanat: 'pulldown ya da row', orta_sirt: 'row ya da reverse fly', biceps: 'curl', triceps_uzun: 'baş üstü triceps ekstansiyonu (Maeo 2022)',
+    triceps_yan: 'pushdown', quad: 'leg extension ya da leg press', hamstring: 'oturarak leg curl (Maeo 2021)', kalca: 'hip thrust ya da back extension', baldir: 'calf raise',
+    trapez: 'shrug', oblik: 'side crunch', karin: 'crunch'
+  };
+  function sessionsWithin(s, fromD, toD) {
+    return state.sessions.filter(function (x) {
+      var d = Math.round((parseISO(s.date) - parseISO(x.date)) / 86400000);
+      return d >= fromD && d < toD && sessionTotals(x).sets;
+    });
+  }
+  function weeklyTips(s) {
+    var win = sessionsWithin(s, 0, 7), past = sessionsWithin(s, 7, 35);
+    if (win.length < 3 || past.length < 6) return [];
+    var cur = stimulus(win).eff, pe = stimulus(past).eff, cuts = LV_CUTS.c, over = [], under = [], skipUzun = false;
+    var yan = cur.triceps_yan || 0, uzun = cur.triceps_uzun || 0;
+    if (yan >= 6 && uzun < yan * 0.6) {
+      skipUzun = true;
+      under.push({ pri: 99, k: 'info', t: 'Triceps uzun başı geride: son 7 günde ' + fmt(uzun) + ' etkili set, yan ve iç baş ' + fmt(yan) + '. Baş üstü ekstansiyon pushdown\'a göre yaklaşık %40 daha fazla triceps büyümesi verdi (Maeo 2022); haftaya 2–3 set baş üstü ekstansiyon ekle.' });
+    }
+    Object.keys(MUSCLES).forEach(function (k) {
+      var now = cur[k] || 0, usual = (pe[k] || 0) / 4;
+      if (now >= 20) over.push({ pri: now, k: 'warn', t: MUSCLES[k] + ': son 7 günde ' + fmt(now) + ' etkili set. Bu hacimde getiri azalıyor (Pelland 2024 ön baskı, Schoenfeld 2017); toparlanma zorlanıyorsa buradan 2–4 set kısabilirsin.' });
+      else if (MUSCLE_FIX[k] && !(k === 'triceps_uzun' && skipUzun) && usual >= 6 && now < cuts[1]) under.push({ pri: usual - now, k: 'info', t: MUSCLES[k] + ': son 7 günde ' + fmt(now) + ' etkili set, önceki haftalarda ortalama ' + fmt(usual) + '. Gerekirse ' + MUSCLE_FIX[k] + ' ekle.' });
+    });
+    over.sort(function (a, b) { return b.pri - a.pri; }); under.sort(function (a, b) { return b.pri - a.pri; });
+    return over.slice(0, 1).concat(under.slice(0, 2));
+  }
+  function moveTips(s) {
+    var out = [], names = s.exercises.filter(function (e) { return doneSets(e).length; }).map(function (e) { return normName(e.name); });
+    if (names.some(function (n) { return /leg curl|hamstring curl/.test(n) && /lying|prone|yatarak/.test(n); })) out.push({ k: 'info', t: 'Oturarak leg curl, yatarak yapılana göre hamstringde daha çok büyüme verdi (Maeo 2021, 12 hafta, MRI). Oturan makine varsa onu seç.' });
+    if (names.some(function (n) { return /pull ?down|lat pull/.test(n) && /reverse|underhand|supinated|ters tut/.test(n); })) out.push({ k: 'info', t: 'Pulldownda avuç dışarı (pronasyon) tutuş, avuç içe tutuştan daha yüksek lat aktivasyonu verdi (Lusk 2010). Lat odağın varsa pronasyonu tercih et.' });
+    return out;
   }
   function renderCoach(s) {
     var el = document.getElementById('coach'); if (!el) return;
@@ -1319,6 +1370,7 @@ h1{letter-spacing:.06em}
     else if (lab[0] === 'Düşük' && (fat === null || fat <= 4)) adv.push({ k: 'info', t: 'Yük düşük ve toparlanma payın var: hedef aralıkta son seti RIR 0–1’e yaklaştırabilir ya da bir hareketten 1 set ekleyebilirsin.' });
     else adv.push({ k: 'up', t: 'Yük dengeli: bu hacmi koru, ilerlemeyi kilo ve tekrarla yap.' });
     if (week >= 5) adv.push({ k: 'info', t: 'Son 7 günde ' + week + ' antrenman var: aynı kasları üst üste günlerde çalıştırıyorsan araya bir dinlenme günü koy.' });
+    weeklyTips(s).concat(moveTips(s)).forEach(function (x) { adv.push(x); });
     var perEx = s.exercises.map(function (ex) {
       var t = exTips(s, ex); if (!t || !t.length) return '';
       return '<div class="tipex"><b>' + esc(ex.name || 'Egzersiz') + '</b>' + t.map(function (x) { return '<div class="tip"><span class="pill ' + x.k + '">' + TIP_LABEL[x.k] + '</span><span>' + esc(x.t) + '</span></div>'; }).join('') + '</div>';
@@ -1331,41 +1383,47 @@ h1{letter-spacing:.06em}
       '<div class="field"><span>Merkezi yorgunluk / bitkinlik (1 hafif, 10 çok ağır)</span><div class="fat" role="group" aria-label="Bitkinlik puanı">' + btns + '</div></div>' +
       adv.map(function (x) { return '<div class="tip"><span class="pill ' + x.k + '">' + TIP_LABEL[x.k] + '</span><span>' + esc(x.t) + '</span></div>'; }).join('') +
       perEx +
-      '<p class="hint">Yük puanı, set sayısından ve RIR’dan hesaplanır (RIR 0 en yüksek puanı verir). Merkezi yorgunluğu doğrudan ölçemem, bu yüzden kendi hissini ayrıca işaretle.</p>';
+      '<p class="hint">Yük puanı, set sayısından ve RIR’dan hesaplanır (RIR 0 en yüksek puanı verir). Merkezi yorgunluğu doğrudan ölçemem, bu yüzden kendi hissini ayrıca işaretle. Kas önerileri, son 7 günün etkili setlerini (kas haritasıyla aynı hesap) önceki 4 haftanın ortalamasıyla karşılaştırır.</p>';
   }
 
   /* ---------- kas haritası ---------- */
   var MUSCLES = {
     gogus_ust: 'Üst göğüs', gogus_alt: 'Alt göğüs', oblik: 'Yan karın (oblik)', on_omuz: 'Ön omuz', yan_omuz: 'Yan omuz', arka_omuz: 'Arka omuz', trapez: 'Trapez', kanat: 'Kanat (lat)', orta_sirt: 'Orta sırt', bel: 'Bel',
-    biceps: 'Biceps', triceps: 'Triceps', on_kol: 'Ön kol', karin: 'Karın', quad: 'Ön bacak (quad)', ic_bacak: 'İç bacak', kalca: 'Kalça', hamstring: 'Arka bacak', baldir: 'Baldır'
+    biceps: 'Biceps', triceps_uzun: 'Triceps (uzun baş)', triceps_yan: 'Triceps (yan + iç baş)', on_kol: 'Ön kol', karin: 'Karın', quad: 'Ön bacak (quad)', ic_bacak: 'İç bacak', kalca: 'Kalça', hamstring: 'Arka bacak', baldir: 'Baldır'
   };
+  /* Ağırlık ölçeği (Pelland 2024: kesirli set sayımı en iyi destekleniyor): 1 = ana kas, 0.5 = belirgin yardımcı,
+     0.25 = küçük yardımcı. Kural sırası önemlidir: ilk eşleşen kazanır (ör. "incline curl" preste değil kıvırmada sayılır). */
   var MAP_RULES = [
-    [/lateral|yan omuz|side delt/, { yan_omuz: 1 }],
-    [/reverse fly|rear delt|arka omuz|face pull|reverse pec/, { arka_omuz: 1, orta_sirt: 0.5 }],
+    [/leg curl|hamstring curl|ham curl|nordic|gluteham/, { hamstring: 1 }],
+    [/wrist|forearm|bilek|reverse.*curl|curl.*reverse/, { on_kol: 1, biceps: 0.5 }],
+    [/hammer|cross ?body/, { biceps: 1, on_kol: 0.5 }],
+    [/curl|preacher|bicep|bayesian|spider|concentration/, { biceps: 1, on_kol: 0.25 }],
+    [/side crunch/, { oblik: 1, karin: 0.25 }],
+    [/oblique|woodchop|side bend|yan karin|russian twist|bicycle|pallof|windshield/, { oblik: 1, karin: 0.4 }],
+    [/crunch|plank|sit ?up|ab wheel|leg raise|karin|\babs?\b|hanging/, { karin: 1, oblik: 0.5 }],
+    [/lateral|yan omuz|side delt|\by ?raise/, { yan_omuz: 1, on_omuz: 0.25, arka_omuz: 0.25 }],
+    [/reverse fly|reverse cable|rear delt|arka omuz|face pull|reverse pec/, { arka_omuz: 1, orta_sirt: 0.5 }],
     [/shoulder adduction|straight arm|lat prayer/, { kanat: 1, gogus_alt: 0.5 }],
     [/pullover/, { kanat: 1, gogus_alt: 0.25 }],
-    [/pec ?deck|pec fly|chest fly|cable fly|crossover|\bfly\b|\bflyes\b/, { gogus_ust: 0.75, gogus_alt: 1, on_omuz: 0.25 }],
-    [/incline|ust gogus|low to high/, { gogus_ust: 1, gogus_alt: 0.4, on_omuz: 0.6, triceps: 0.5 }],
-    [/decline|\bdips?\b/, { gogus_alt: 1, gogus_ust: 0.3, triceps: 0.75, on_omuz: 0.3 }],
-    [/chest press|bench|flat|db press|push ?up|incline press|dumbbell press|gogus pres|\bdips?\b/, { gogus_ust: 0.8, gogus_alt: 1, on_omuz: 0.5, triceps: 0.5 }],
-    [/overhead press|\bohp\b|shoulder press|military|arnold|omuz pres|front raise/, { on_omuz: 1, yan_omuz: 0.5, triceps: 0.5 }],
+    [/pec ?deck|pec fly|chest fly|cable fly|crossover|\bfly\b|\bflyes\b|\bflys\b/, { gogus_ust: 0.75, gogus_alt: 1, on_omuz: 0.25 }],
+    [/incline|ust gogus|low to high/, { gogus_ust: 1, gogus_alt: 0.5, on_omuz: 0.6, triceps_yan: 0.5, triceps_uzun: 0.5 }],
+    [/decline|\bdips?\b/, { gogus_alt: 1, gogus_ust: 0.3, triceps_yan: 0.75, triceps_uzun: 0.75, on_omuz: 0.3 }],
+    [/chest press|bench|flat|db press|push ?up|dumbbell press|gogus pres/, { gogus_ust: 0.8, gogus_alt: 1, on_omuz: 0.5, triceps_yan: 0.5, triceps_uzun: 0.5 }],
+    [/front raise/, { on_omuz: 1, gogus_ust: 0.25 }],
+    [/overhead press|\bohp\b|shoulder press|military|arnold|omuz pres/, { on_omuz: 1, yan_omuz: 0.75, triceps_yan: 0.5, triceps_uzun: 0.5 }],
+    [/overhead.*(tricep|extension)|(tricep|extension).*overhead|french|skull|lying.*(tricep|extension)|bas ustu/, { triceps_uzun: 1, triceps_yan: 0.75 }],
+    [/tricep.*extension|^extension$|tricep.*ext\b/, { triceps_uzun: 0.75, triceps_yan: 0.75 }],
+    [/tricep|pushdown|push down|pressdown|press down|kickback/, { triceps_yan: 1, triceps_uzun: 0.5 }],
     [/pull ?down|lat pull|pull ?up|chin ?up|barfiks/, { kanat: 1, biceps: 0.5, orta_sirt: 0.25 }],
     [/\brow\b|t ?bar|kurek/, { orta_sirt: 1, kanat: 0.75, arka_omuz: 0.5, biceps: 0.5 }],
     [/shrug/, { trapez: 1 }],
-    [/tricep|pushdown|push down|skull|french|kickback/, { triceps: 1 }],
-    [/reverse.*curl|forearm|wrist|bilek/, { on_kol: 1, biceps: 0.5 }],
-    [/hammer/, { biceps: 1, on_kol: 0.5 }],
-    [/leg curl|hamstring curl|ham curl|nordic/, { hamstring: 1 }],
-    [/curl|preacher|bicep/, { biceps: 1, on_kol: 0.25 }],
     [/leg ext|knee ext|quad/, { quad: 1 }],
     [/leg press|hack squat|squat|lunge|step ?up|sissy/, { quad: 1, kalca: 0.5, hamstring: 0.25 }],
     [/\brdl\b|romanian|deadlift|stiff|good morning|back ext|hyper ?ext|roman chair/, { hamstring: 1, kalca: 0.75, bel: 0.5 }],
     [/hip thrust|glute|kalca|hip ext/, { kalca: 1, hamstring: 0.25 }],
     [/abduct|dis bacak/, { kalca: 1 }],
     [/adduct|ic bacak|inner thigh/, { ic_bacak: 1 }],
-    [/calf|baldir|soleus|kalf/, { baldir: 1 }],
-    [/oblique|woodchop|side bend|yan karin|russian twist/, { oblik: 1, karin: 0.4 }],
-    [/crunch|plank|sit ?up|ab wheel|leg raise|karin|\babs?\b|hanging/, { karin: 1, oblik: 0.25 }]
+    [/calf|baldir|soleus|kalf/, { baldir: 1 }]
   ];
   var normName = function (n) {
     return baseName(n).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ş/g, 's').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -1382,15 +1440,15 @@ h1{letter-spacing:.06em}
         var sets = doneSets(ex); if (!sets.length) return;
         var mm = musclesOf(ex.name);
         if (!mm) { if (ex.name.trim()) unknown[baseName(ex.name)] = 1; return; }
-        var credit = 0;
-        sets.forEach(function (st) { var r = num(st.rir); credit += (r !== null && r >= 4) ? 0.5 : 1; });
+        var credit = 0, sideHalf = sideOf(ex.name) ? 0.5 : 1; /* R ve L ayrı kayıtsa her kas yalnızca kendi tarafının setini alır */
+        sets.forEach(function (st) { var r = num(st.rir); credit += ((r !== null && r >= 4) ? 0.5 : 1) * sideHalf; });
         Object.keys(mm).forEach(function (k) { eff[k] = (eff[k] || 0) + credit * mm[k]; });
       });
     });
     return { eff: eff, unknown: Object.keys(unknown) };
   }
   var LV_NAMES = ['Düşük aktivasyon', 'Koruma dozu', 'Minimum gelişim', 'Güçlü uyarı', 'Çok güçlü uyarı'];
-  var LV_CUTS = { s: [1, 2, 4, 6], c: [2, 4, 8, 14] };
+  var LV_CUTS = { s: [1, 2, 4, 6], c: [2, 5, 10, 18] };
   function levelOf(v, mode) { if (!(v > 0)) return -1; var c = LV_CUTS[mode], l = 0; while (l < 4 && v >= c[l]) l++; return l; }
 
   var DELT_IN = 'M164 108 C170 106 176 106 178 108 C182 128 184 154 186 176 C184 176 180 170 178 160 C172 150 168 130 166 118 Z';
@@ -1436,7 +1494,7 @@ h1{letter-spacing:.06em}
   ].concat(absRows(), [
     ['on_omuz', DELT_IN],
     ['yan_omuz', DELT_OUT],
-    ['triceps', 'M196 182 C204 184 208 196 208 210 C208 222 206 230 203 234 C202 222 200 200 196 182 Z'],
+    ['triceps_yan', 'M196 182 C204 184 208 196 208 210 C208 222 206 230 203 234 C202 222 200 200 196 182 Z'],
     ['biceps', 'M184 178 C189 176 193 178 194 186 C195 202 194 220 192 230 C188 228 185 224 184 218 C182 204 182 190 184 178 Z'],
     ['biceps', 'M194 186 C198 190 200 200 200 210 C201 220 200 228 198 232 C196 232 194 231 192 230 C194 220 195 202 194 186 Z'],
     ['on_kol', FLEXOR],
@@ -1461,8 +1519,8 @@ h1{letter-spacing:.06em}
     ['bel', 'M122 190 C130 192 136 200 136 214 C136 238 134 266 130 288 L122 288 Z'],
     ['arka_omuz', DELT_IN],
     ['yan_omuz', DELT_OUT],
-    ['triceps', 'M184 166 C192 164 198 174 200 190 C202 206 202 222 198 236 C192 236 186 230 184 220 C182 204 182 184 184 166 Z'],
-    ['triceps', 'M198 176 C206 180 210 196 210 212 C210 226 206 236 202 240 C200 224 198 200 198 176 Z'],
+    ['triceps_uzun', 'M184 166 C192 164 198 174 200 190 C202 206 202 222 198 236 C192 236 186 230 184 220 C182 204 182 184 184 166 Z'],
+    ['triceps_yan', 'M198 176 C206 180 210 196 210 212 C210 226 206 236 202 240 C200 224 198 200 198 176 Z'],
     ['on_kol', FLEXOR],
     ['on_kol', BRACHIO],
     ['kalca', 'M138 262 C152 256 168 262 174 276 C170 284 160 290 148 292 C142 284 138 274 138 262 Z'],
@@ -1490,11 +1548,12 @@ h1{letter-spacing:.06em}
     });
     return out + '</svg>';
   }
+  var MAP_SRC = "<details class=\"msrc\"><summary>Bu harita nasıl hesaplanıyor? Kaynaklar</summary><p class=\"hint\" style=\"margin-top:8px\">Her set, çalıştırdığı kaslara ağırlık kadar sayılır: ana kas 1, belirgin yardımcı 0,5, küçük yardımcı 0,25. Pelland ve ark. (2024, ön baskı, 67 çalışma) bu kesirli sayımı, yardımcı seti hiç saymamaya ya da tam saymaya göre daha iyi destekliyor. Ağırlıklar EMG ve büyüme verisinden yuvarlanmış tahmindir, EMG kas büyümesini doğrudan ölçmez. R ve L ayrı kayıtsa her kas yalnızca kendi tarafının setini alır.</p><ul><li><span class=\"ev\">RCT</span>Baş üstü triceps ekstansiyonu, pushdown'a göre yaklaşık %40 daha fazla triceps büyümesi verdi (MRI, 12 hafta). Bu yüzden uzun baş ayrı kas olarak izleniyor. Başlara verilen oranlar benim tahminim. <a href=\"https://pubmed.ncbi.nlm.nih.gov/35819335/\" target=\"_blank\" rel=\"noopener\">Maeo ve ark. 2022</a></li><li><span class=\"ev\">RCT</span>Oturarak leg curl, yatarak yapılana göre hamstring büyümesini artırdı (uzun biceps femoris %14,4 ve %6,5). <a href=\"https://pubmed.ncbi.nlm.nih.gov/33009197/\" target=\"_blank\" rel=\"noopener\">Maeo ve ark. 2021</a></li><li><span class=\"ev\">EMG</span>Üst göğüs aktivasyonu 30° eğimde en yüksek. Eğim arttıkça orta göğüs düşüyor, ön omuz artıyor, triceps değişmiyor. <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC7579505/\" target=\"_blank\" rel=\"noopener\">Rodríguez-Ridao ve ark. 2020</a></li><li><span class=\"ev\">EMG</span>Lateral raise orta deltoid yanında arka deltoidi (%24) ve ön deltoidi (%21) de çalıştırıyor. Omuz presi orta deltoidi lateral raise kadar çalıştırıyor (%28 ve %30). <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC7706677\" target=\"_blank\" rel=\"noopener\">Campos ve ark. 2020</a>, <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC7503819\" target=\"_blank\" rel=\"noopener\">Coratella ve ark. 2020</a></li><li><span class=\"ev\">RCT</span>Kablo ve dambıl lateral raise benzer yan deltoid büyümesi verdi. <a href=\"https://www.frontiersin.org/journals/physiology/articles/10.3389/fphys.2025.1611468/full\" target=\"_blank\" rel=\"noopener\">Larsen ve ark. 2025</a></li><li><span class=\"ev\">EMG</span>Topla side crunch dış obliği %50, rektusu %16 ila 21 çalıştırdı. Crunchta rektus %39 ila 53, oblikler %28 ila 33. <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC4922527\" target=\"_blank\" rel=\"noopener\">Escamilla ve ark. 2016</a></li><li><span class=\"ev\">EMG</span>Oturarak row pulldownlardan daha yüksek lat ve orta sırt aktivasyonu verdi. Pronasyon (avuç dışarı) tutuş lat aktivasyonunu artırdı, genişliğin etkisi yoktu. <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC449729\" target=\"_blank\" rel=\"noopener\">Lehman ve ark. 2004</a>, <a href=\"https://pubmed.ncbi.nlm.nih.gov/20543740/\" target=\"_blank\" rel=\"noopener\">Lusk ve ark. 2010</a>, <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC7734360\" target=\"_blank\" rel=\"noopener\">Youdas ve ark. 2020</a></li><li><span class=\"ev\">RCT</span>Biceps için preacher ve Bayesian curl benzer büyüme verdi. Bölgesel fark kanıtı karışık olduğundan biceps tek bölge. <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC11906226/\" target=\"_blank\" rel=\"noopener\">Attarieh ve ark. 2025</a></li><li><span class=\"ev\">EMG</span>Roman chair back extension kalça ve arka bacağı oturan makineden çok çalıştırdı, bel kası benzerdi. <a href=\"https://pmc.ncbi.nlm.nih.gov/articles/PMC8057707\" target=\"_blank\" rel=\"noopener\">Andersen ve ark. 2021</a></li><li><span class=\"ev\">META</span>Haftalık set arttıkça büyüme artıyor (ek set başına yaklaşık %0,37), getiri azalıyor. Bakım için gençlerde haftada 1 antrenman ve egzersiz başına 1 set yetti. <a href=\"https://www.pubmed.gov/27433992/\" target=\"_blank\" rel=\"noopener\">Schoenfeld ve ark. 2017</a>, <a href=\"https://sportrxiv.org/index.php/server/preprint/view/460\" target=\"_blank\" rel=\"noopener\">Pelland ve ark. 2024 (ön baskı)</a>, <a href=\"https://pubmed.ncbi.nlm.nih.gov/33629972/\" target=\"_blank\" rel=\"noopener\">Spiering ve ark. 2021</a></li><li><span class=\"ev\">GÖRÜŞ</span>Jeff Nippard'ın sıralamaları hakemli çalışma değil, yorumdur. Baş üstü triceps ve kablo lateral raise üst sırada, ters pec deck ve ters kablo crossover arka omuzda üst sırada. Bunları yalnızca yukarıdaki verilerle uyuştuğunda dikkate aldım.</li></ul><p class=\"hint\" style=\"margin-top:8px\">Eşikler (haftalık): 2 set altı düşük, 2 ila 5 koruma, 5 ila 10 minimum gelişim, 10 ila 18 güçlü, 18 ve üstü çok güçlü. Bunlar bu verilerden çıkardığım kaba sınırlar, kesin değerler değil.</p></details>";
   function renderMuscle(s) {
     var el = document.getElementById('muscle'); if (!el) return;
     var mode = state.mapRange === 'c' ? 'c' : 's';
     var group = mode === 'c'
-      ? state.sessions.filter(function (x) { var d = Math.round((parseISO(s.date) - parseISO(x.date)) / 86400000); return x.id === s.id || (d >= 0 && d < 6); })
+      ? state.sessions.filter(function (x) { var d = Math.round((parseISO(s.date) - parseISO(x.date)) / 86400000); return x.id === s.id || (d >= 0 && d < 7); })
       : [s];
     var res = stimulus(group), levels = {}, rows = [];
     Object.keys(MUSCLES).forEach(function (k) {
@@ -1504,7 +1563,7 @@ h1{letter-spacing:.06em}
     rows.sort(function (a, b) { return b.v - a.v; });
     var head = '<div class="coach-head"><div class="lbl">Kas haritası</div><div class="seg" role="group" aria-label="Kas haritası aralığı">' +
       '<button type="button" data-act="maprange" data-v="s" aria-pressed="' + (mode === 's') + '">Bu antrenman</button>' +
-      '<button type="button" data-act="maprange" data-v="c" aria-pressed="' + (mode === 'c') + '">Son 6 gün</button></div></div>';
+      '<button type="button" data-act="maprange" data-v="c" aria-pressed="' + (mode === 'c') + '">Son 7 gün</button></div></div>';
     var unk = res.unknown.length ? '<p class="hint">Haritaya eklenemeyen hareketler: ' + esc(res.unknown.join(', ')) + '</p>' : '';
     if (!rows.length) { el.innerHTML = head + '<p class="hint">İşaretli set girince çalışan kaslar burada renklenir.</p>' + unk; return; }
     var cuts = LV_CUTS[mode];
@@ -1514,7 +1573,7 @@ h1{letter-spacing:.06em}
       return '<div class="mrow"><span class="dot l' + x.lv + '"></span><span class="n">' + esc(MUSCLES[x.k]) + '</span><span class="lv">' + LV_NAMES[x.lv] + '</span><span class="v">' + fmt(x.v) + ' set</span></div>';
     }).join('') + '</div>';
     el.innerHTML = head + legend + figs + list +
-      '<p class="hint">Etkili set: RIR 3 ve altındaki işaretli setler tam, RIR 4 ve üstü yarım sayılır. Yardımcı kaslar yarım set alır (örneğin presteki triceps). Eşikler tahminidir: ' + cuts[0] + ' altı düşük aktivasyon, ' + cuts[3] + ' ve üstü çok güçlü uyarı.</p>' + unk;
+      '<p class="hint">Etkili set: RIR 3 ve altındaki işaretli setler tam, RIR 4 ve üstü yarım sayılır. Yardımcı kaslar yarım set alır (örneğin presteki triceps). Eşikler tahminidir: ' + cuts[0] + ' altı düşük aktivasyon, ' + cuts[3] + ' ve üstü çok güçlü uyarı.</p>' + MAP_SRC + unk;
   }
 
   /* ---------- eylemler ---------- */
