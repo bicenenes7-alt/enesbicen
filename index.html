@@ -509,6 +509,8 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .empty p{margin:0;color:var(--ink-2)}
 .quick{display:flex;flex-direction:column;gap:10px;border:1px dashed var(--line);border-radius:var(--r);padding:14px}
 .quick-row{display:flex;gap:8px;flex-wrap:wrap}
+.preset{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+details.quick>summary{margin-bottom:8px}
 .hint{margin:0;color:var(--ink-2);font-size:13px;max-width:62ch}
 
 .ex{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
@@ -916,6 +918,7 @@ h1{letter-spacing:.06em}
       title: d.title || '',
       note: d.note || '',
       example: !!d.example,
+      preset: typeof d.preset === 'string' ? d.preset.slice(0, 20) : '',
       fatigue: num(d.fatigue),
       cardio: normCardio(d.cardio),
       exercises: ex.map(function (e) {
@@ -929,7 +932,7 @@ h1{letter-spacing:.06em}
       })
     };
   }
-  var payload = function (s) { return { date: s.date, title: s.title, note: s.note, example: !!s.example, fatigue: s.fatigue == null ? null : s.fatigue, exercises: s.exercises, cardio: Array.isArray(s.cardio) ? s.cardio : [] }; };
+  var payload = function (s) { return { date: s.date, title: s.title, note: s.note, example: !!s.example, preset: s.preset || '', fatigue: s.fatigue == null ? null : s.fatigue, exercises: s.exercises, cardio: Array.isArray(s.cardio) ? s.cardio : [] }; };
 
   /* ---------- hesaplar ---------- */
   var doneSets = function (ex) { return ex.sets.filter(function (s) { return s.done !== false && num(s.kg) !== null && num(s.reps) !== null && s.reps > 0; }); };
@@ -1154,7 +1157,7 @@ h1{letter-spacing:.06em}
       '<div class="sum"><div><b data-sum="ex">' + t.ex + '</b><span>egzersiz</span></div><div><b data-sum="sets">' + t.sets + '</b><span>set</span></div><div><b data-sum="vol">' + fmt0(t.vol) + '</b><span>kg hacim</span></div><div class="sumk"' + (t.kcal ? '' : ' hidden') + '><b data-sum="kcal">' + fmt0(t.kcal) + '</b><span>kcal kardiyo</span></div></div>';
     if (!s.exercises.length) {
       var tpls = templatesFor(s);
-      html += programHtml();
+      html += programHtml() + presetHtml();
       html += '<div class="quick"><span class="lbl">Başla</span><div class="quick-row"><button type="button" class="btn" data-act="add-ex">Boş egzersiz ekle</button>' +
         tpls.map(function (x) { return '<button type="button" class="btn" data-act="template" data-from="' + esc(x.id) + '">' + esc(x.title) + ' şablonu</button>'; }).join('') +
         '</div><p class="hint">Şablon, son antrenmandaki egzersizleri bu seferki hedef kilo ve tekrarla doldurur. Setleri bitirdikçe soldaki daireye dokunup işaretle; yalnızca işaretli setler hesaba girer.</p></div>';
@@ -1670,7 +1673,7 @@ h1{letter-spacing:.06em}
   function programKeysOf(item) { var k = nk(item[0]), a = [k].concat(ALIAS[k] || []); if (item[2]) a.push(k + 'r', k + 'l'); return a; }
   function hasProgram() {
     return state.sessions.some(function (s) {
-      if (s.example) return false;
+      if (s.example || s.preset) return false;
       var d = dayOfTitle(s.title); if (!d || !PROGRAM[d]) return false;
       var keys = []; PROGRAM[d].ex.forEach(function (it) { keys = keys.concat(programKeysOf(it)); });
       var n = 0; s.exercises.forEach(function (e) { if (keys.indexOf(nk(e.name)) >= 0) n++; });
@@ -1713,7 +1716,7 @@ h1{letter-spacing:.06em}
     return null;
   }
   function nextProgram() {
-    var list = asc().filter(function (s) { return !s.example; });
+    var list = asc().filter(function (s) { return !s.example && !s.preset; });
     for (var i = list.length - 1; i >= 0; i--) {
       var d = dayOfTitle(list[i].title);
       if (d) {
@@ -1743,6 +1746,54 @@ h1{letter-spacing:.06em}
         for (var i = 0; i < n; i++) sets.push({ kg: kg, reps: reps, rir: null, done: false });
         var ox = { name: name, min: prev ? orDef(prev.ex.min, 6) : 6, max: prev ? orDef(prev.ex.max, 8) : 8, step: prev ? orDef(prev.ex.step, 2.5) : 2.5, sets: sets }; if (prev && num(prev.ex.cap) !== null) ox.cap = prev.ex.cap; s.exercises.push(ox);
       });
+    });
+    commit(s);
+  }
+
+
+  /* ---------- hazır programlar (herkes için genel başlangıç taslağı) ---------- */
+  // [ad, set, en az tekrar, en çok tekrar]. Kişisel 7 günlük program kartından ayrı tutulur (oturumda preset işareti var).
+  var PRESETS = [
+    { key: 'ppl', name: 'Push / Pull / Bacak', hint: '3 gün; bir tur başlangıç için yeter, iki tur (6 gün) hacmi ikiye katlar', days: [
+      { t: 'Push', ex: [['Chest Press', 3, 6, 10], ['Incline Dumbbell Press', 3, 8, 12], ['Overhead Press', 3, 6, 10], ['Lateral Raise', 3, 10, 15], ['Triceps Pushdown', 3, 8, 12], ['Overhead Triceps Extension', 3, 10, 15]] },
+      { t: 'Pull', ex: [['Lat Pulldown', 3, 8, 12], ['Seated Cable Row', 3, 8, 12], ['Reverse Fly', 3, 12, 15], ['Shrug', 2, 8, 12], ['Incline Dumbbell Curl', 3, 8, 12], ['Hammer Curl', 3, 10, 15]] },
+      { t: 'Bacak', ex: [['Leg Press', 3, 8, 12], ['Romanian Deadlift', 3, 8, 12], ['Leg Extension', 3, 10, 15], ['Leg Curl', 3, 10, 15], ['Hip Thrust', 3, 8, 12], ['Calf Raise', 4, 10, 15], ['Crunch', 3, 10, 15]] }
+    ] },
+    { key: 'ul', name: 'Üst / Alt', hint: '4 gün; her kas haftada 2 kez', days: [
+      { t: 'Üst A', ex: [['Chest Press', 3, 6, 10], ['Lat Pulldown', 3, 6, 10], ['Overhead Press', 2, 8, 12], ['Seated Cable Row', 3, 8, 12], ['Lateral Raise', 3, 10, 15], ['Triceps Pushdown', 2, 8, 12], ['Incline Dumbbell Curl', 2, 8, 12]] },
+      { t: 'Alt A', ex: [['Squat', 3, 6, 10], ['Romanian Deadlift', 3, 8, 10], ['Leg Extension', 2, 10, 15], ['Leg Curl', 3, 10, 15], ['Calf Raise', 3, 10, 15], ['Crunch', 3, 10, 15]] },
+      { t: 'Üst B', ex: [['Incline Dumbbell Press', 3, 8, 12], ['Seated Cable Row', 3, 6, 10], ['Pec Fly', 2, 10, 15], ['Reverse Fly', 3, 12, 15], ['Lateral Raise', 3, 10, 15], ['Overhead Triceps Extension', 3, 10, 15], ['Hammer Curl', 3, 10, 15]] },
+      { t: 'Alt B', ex: [['Leg Press', 3, 8, 12], ['Hip Thrust', 3, 8, 12], ['Leg Curl', 3, 10, 15], ['Leg Extension', 2, 10, 15], ['Calf Raise', 3, 10, 15], ['Back Extension', 2, 10, 15]] }
+    ] },
+    { key: 'fb', name: 'Full body', hint: '3 gün; her kas haftada 2-3 kez, ara günlerde dinlen', days: [
+      { t: 'Full body A', ex: [['Leg Press', 3, 8, 12], ['Chest Press', 3, 6, 10], ['Lat Pulldown', 3, 8, 12], ['Lateral Raise', 2, 10, 15], ['Incline Dumbbell Curl', 2, 8, 12], ['Triceps Pushdown', 2, 8, 12], ['Calf Raise', 2, 10, 15]] },
+      { t: 'Full body B', ex: [['Romanian Deadlift', 3, 8, 12], ['Incline Dumbbell Press', 3, 8, 12], ['Seated Cable Row', 3, 8, 12], ['Overhead Press', 2, 8, 12], ['Leg Curl', 2, 10, 15], ['Hammer Curl', 2, 10, 15], ['Overhead Triceps Extension', 2, 10, 15], ['Crunch', 2, 10, 15]] },
+      { t: 'Full body C', ex: [['Squat', 3, 6, 10], ['Pec Fly', 2, 10, 15], ['Lat Pulldown', 3, 8, 12], ['Reverse Fly', 3, 12, 15], ['Lateral Raise', 3, 10, 15], ['Leg Extension', 2, 10, 15], ['Hip Thrust', 2, 8, 12]] }
+    ] }
+  ];
+  function presetNext(p) {
+    var list = asc().filter(function (s) { return !s.example && typeof s.preset === 'string' && s.preset.indexOf(p.key + ':') === 0; });
+    if (!list.length) return 0;
+    var i = parseInt(list[list.length - 1].preset.split(':')[1], 10);
+    return isFinite(i) ? (i + 1) % p.days.length : 0;
+  }
+  function presetHtml() {
+    var rows = PRESETS.map(function (p) {
+      var nx = presetNext(p);
+      return '<div class="preset"><div><b>' + esc(p.name) + '</b> <span class="muted">' + esc(p.hint) + '</span></div><div class="quick-row">' +
+        p.days.map(function (d, i) { return '<button type="button" class="btn' + (i === nx ? ' primary' : '') + '" data-act="preset" data-p="' + p.key + '" data-d="' + i + '">' + esc(d.t) + '</button>'; }).join('') + '</div></div>';
+    }).join('');
+    return '<details class="quick"' + (hasProgram() ? '' : ' open') + '><summary class="lbl" style="cursor:pointer">Hazır programlar</summary>' + rows +
+      '<p class="hint">Genel amaçlı başlangıç taslağı, kişiye özel değil. Vurgulu düğme sıradaki gün. Kilo ve tekrar ilk seferde boş gelir; setleri işaretledikçe sayfa bir sonraki antrenman için öneri üretir. Hareket ekleyebilir, silebilir, ▲▼ ile sıralayabilirsin.</p></details>';
+  }
+  function usePreset(s, pk, di) {
+    var p = PRESETS.filter(function (x) { return x.key === pk; })[0], day = p && p.days[di]; if (!day) return;
+    s.title = day.t; s.preset = p.key + ':' + di; s.exercises = [];
+    day.ex.forEach(function (it) {
+      var prev = prevOf(s, it[0]), sug = prev ? suggest(prev.ex) : null, sets = [];
+      for (var i = 0; i < it[1]; i++) sets.push({ kg: sug ? sug.kg : null, reps: sug ? sug.reps : null, rir: null, done: false });
+      var ox = { name: it[0], min: prev ? orDef(prev.ex.min, it[2]) : it[2], max: prev ? orDef(prev.ex.max, it[3]) : it[3], step: prev ? orDef(prev.ex.step, 2.5) : 2.5, sets: sets };
+      if (prev && num(prev.ex.cap) !== null) ox.cap = prev.ex.cap; s.exercises.push(ox);
     });
     commit(s);
   }
@@ -2070,6 +2121,7 @@ h1{letter-spacing:.06em}
     }
     else if (act === 'template') { useTemplate(s, b.dataset.from); }
     else if (act === 'program') { useProgram(s, b.dataset.day); }
+    else if (act === 'preset') { usePreset(s, b.dataset.p, parseInt(b.dataset.d, 10)); }
   });
   editor.addEventListener('input', function (e) {
     var t = e.target, f = t.dataset.f, s = byId(state.selectedId);
@@ -2295,7 +2347,7 @@ h1{letter-spacing:.06em}
     var last = metaGet(BK_KEY); if (last && !parseISO(last)) last = null;
     var lb = $('#bk-last'); if (lb) lb.textContent = last ? 'Son yedek: ' + dYear.format(parseISO(last)) : '';
     var bar = $('#bk-banner'); if (!bar) return;
-    var real = state.sessions.filter(function (s) { return !s.example; });
+    var real = state.sessions.filter(function (s) { return !s.example && (s.exercises.length || (s.cardio || []).length); });
     var fresh = last ? real.filter(function (s) { return s.date > last; }).length + state.weights.filter(function (x) { return x.date > last; }).length + state.measures.filter(function (x) { return x.date > last; }).length : real.length + state.weights.length + state.measures.length;
     var days = last ? dayDiff(isoToday(), last) : null, snooze = metaGet(BK_SNOOZE), msg = '';
     if (!state.loaded || !real.length && !state.weights.length && !state.measures.length) { bar.hidden = true; return; }
