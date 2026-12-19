@@ -273,7 +273,8 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
   window.claude = { use: function (n) { var m = { db: db, user: user, downloads: downloads }; return m[n] ? Promise.resolve(m[n]) : Promise.reject(new Error('unsupported')); } };
   var okId = /^[A-Za-z0-9_-]{1,64}$/;
   window.__importBackup = function (data) {
-    var s = rd('sessions'), w = rd('bodyweight'), ns = 0, nw = 0;
+    var s = rd('sessions'), w = rd('bodyweight'), m = rd('measures'), ns = 0, nw = 0, nm = 0;
+    var MK = ['kolR', 'kolL', 'gogus', 'gogusAlt', 'omuz', 'bel', 'karin', 'kalca', 'bacakR', 'bacakL', 'baldir', 'yag'];
     (Array.isArray(data.antrenmanlar) ? data.antrenmanlar : []).forEach(function (a) {
       if (!a || !okId.test(String(a.id))) return;
       var c = JSON.parse(JSON.stringify(a)); var id = String(c.id); delete c.id; s[id] = c; ns++;
@@ -282,13 +283,20 @@ else{raf=requestAnimationFrame(frame);skipBtn.focus({preventScroll:true});}
       if (!a || !okId.test(String(a.id))) return;
       w[String(a.id)] = { date: a.date, kg: a.kg, note: a.note || '' }; nw++;
     });
+    (Array.isArray(data.olculer) ? data.olculer : []).forEach(function (a) {
+      if (!a || !okId.test(String(a.id)) || typeof a.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(a.date) || !a.v || typeof a.v !== 'object') return;
+      var v = {}, any = false;
+      MK.forEach(function (k) { var n = a.v[k]; if (typeof n === 'number' && isFinite(n) && n > 0 && n < 300) { v[k] = n; any = true; } });
+      if (!any) return;
+      m[String(a.id)] = { date: a.date, v: v, note: typeof a.note === 'string' ? a.note.slice(0, 120) : '' }; nm++;
+    });
     if (data.profil && typeof data.profil === 'object') {
       var pr = data.profil, nn = function (v, lo, hi) { return (typeof v === 'number' && isFinite(v) && v >= lo && v <= hi) ? v : null; };
       var po = rd('profile'); po.me = { kg: nn(pr.kg, 30, 300), cm: nn(pr.cm, 120, 230), age: nn(pr.age, 12, 100), sex: (pr.sex === 'm' || pr.sex === 'f') ? pr.sex : null, goal: nn(pr.goal, 100, 20000) };
       wr('profile', po); emit('profile');
     }
-    wr('sessions', s); wr('bodyweight', w); emit('sessions'); emit('bodyweight');
-    return { sessions: ns, weights: nw };
+    wr('sessions', s); wr('bodyweight', w); wr('measures', m); emit('sessions'); emit('bodyweight'); emit('measures');
+    return { sessions: ns, weights: nw, measures: nm };
   };
   document.addEventListener('DOMContentLoaded', function () { if (memOnly) showWarn(); });
 })();
@@ -623,6 +631,18 @@ tr.cur td{background:var(--accent-soft)}
 
 /* vücut ağırlığı */
 .wbody{display:flex;flex-direction:column;gap:16px;min-width:0}
+.bkbar{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--accent);border-radius:var(--r);padding:10px 12px;margin-bottom:16px;font-size:14px}
+.bkbar span{flex:1 1 220px}
+.bklast{font-size:12px;color:var(--ink-2);margin-left:4px}
+.mgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+@media (max-width:680px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mform-top{display:grid;grid-template-columns:160px minmax(0,1fr);gap:10px;align-items:end}
+@media (max-width:680px){.mform-top{grid-template-columns:minmax(0,1fr)}}
+.msec{margin-top:28px}
+.macts{display:flex;flex-direction:column;gap:4px}
+.msec table td,.msec table th{padding-left:8px;padding-right:8px}
+.msec table td:first-child{font-weight:600}
+.msec h2{font-size:18px;margin:0 0 10px}
 .wform{display:grid;grid-template-columns:160px 130px minmax(0,1fr) auto;gap:10px;align-items:end}
 .wform .btns{display:flex;gap:8px}
 @media (max-width:680px){.wform{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.wform .wide{grid-column:1/-1}}
@@ -711,13 +731,14 @@ h1{letter-spacing:.06em}
       <button type="button" class="tab" role="tab" id="tab-prog" data-tab="prog" aria-selected="false">Gelişim</button>
       <button type="button" class="tab" role="tab" id="tab-body" data-tab="body" aria-selected="false">Vücut</button>
     </nav>
-    <button type="button" class="btn small" id="backup" hidden>Yedek indir</button>
+    <button type="button" class="btn small" id="backup" hidden>Yedek indir</button><span class="bklast" id="bk-last"></span>
     <button type="button" class="btn small" id="restore">Yedek yükle</button><input type="file" id="restore-file" hidden>
     <span class="status" id="status" role="status" aria-live="polite"></span>
   </header>
 
   <div class="banner" id="banner" hidden></div>
   <div class="notice" id="notice" hidden></div>
+  <div class="bkbar" id="bk-banner" role="status" hidden></div>
   <div class="banner" id="restore-msg" role="status" hidden></div>
   <div class="notice" id="memwarn" hidden><span>Tarayıcın kayıt saklamaya izin vermiyor (gizli sekme olabilir). Girdiklerin sayfa kapanınca kaybolur.</span></div>
 
@@ -787,7 +808,7 @@ h1{letter-spacing:.06em}
           <p class="hint">Kilo en önemli etken: aşağıdaki Vücut kayıtlarındaki en yakın tarihli kilon otomatik kullanılır, yoksa buraya yazdığın kilo. Boy, yaş ve cinsiyet yalnızca dinlenme metabolizmasını ayarlar (toplamın yaklaşık %10'u). Boş bıraktıkların için standart kişi varsayılır (70 kg, 175 cm, 30 yaş, cinsiyet belirtilmedi) ve her kardiyo kartında bunu görürsün.</p>
         </form>
         <form class="panel" id="wform" autocomplete="off">
-          <div class="lbl" id="w-formtitle">Yeni ölçüm</div>
+          <div class="lbl" id="w-formtitle">Yeni kilo kaydı</div>
           <div class="wform">
             <label class="field"><span>Tarih</span><input type="date" id="w-date"></label>
             <label class="field"><span>Kilo (kg)</span><input type="number" inputmode="decimal" step="any" min="20" max="400" id="w-kg" placeholder="0,0"></label>
@@ -798,7 +819,7 @@ h1{letter-spacing:.06em}
           <p class="hint">Aynı güne ikinci kez kilo girersen eski ölçümün yerine geçer. Karşılaştırma tutarlı olsun diye hep aynı saatte tartılmak işe yarar.</p>
         </form>
         <div class="empty" id="w-empty" hidden>
-          <h2>Henüz ölçüm yok</h2>
+          <h2>Henüz kilo kaydı yok</h2>
           <p>İlk kilonu yukarıdan kaydedince grafik, 7 günlük ortalama ve değişim burada görünür.</p>
         </div>
         <div class="wbody" id="w-data" hidden>
@@ -813,6 +834,36 @@ h1{letter-spacing:.06em}
           </table></div>
           <p class="foot">Günlük kilo dalgalıdır (su, tuz, yemek). Eğilimi 7 günlük ortalamadan oku; "Değişim" sütunu bir önceki ölçümle farkı gösterir.</p>
         </div>
+        <section class="msec" aria-labelledby="m-h">
+          <h2 id="m-h">Vücut ölçüleri (cm)</h2>
+          <form class="panel" id="mform" autocomplete="off">
+            <div class="lbl" id="m-formtitle">Yeni ölçü kaydı</div>
+            <div class="mform-top">
+              <label class="field"><span>Tarih</span><input type="date" id="m-date"></label>
+              <label class="field"><span>Not</span><input type="text" id="m-note" maxlength="120" placeholder="İsteğe bağlı"></label>
+            </div>
+            <div class="mgrid" id="m-grid"></div>
+            <div class="btns"><button type="submit" class="btn primary" id="m-save" disabled>Kaydet</button><button type="button" class="btn" id="m-cancel" hidden>Vazgeç</button></div>
+            <p class="wmsg" id="m-msg" role="alert"></p>
+            <p class="hint">Hepsini doldurmak zorunda değilsin, en az birini yaz. Aynı güne ikinci kez kayıt girersen eski kaydın yerine geçer. Karşılaştırma tutarlı olsun diye hep aynı noktadan, gevşek kasla ve aynı saatte ölç.</p>
+          </form>
+          <div class="empty" id="m-empty" hidden><h2>Henüz ölçü kaydı yok</h2><p>İlk ölçülerini kaydedince ilk ölçümle farkın ve grafik burada görünür.</p></div>
+          <div id="m-data" hidden>
+            <div class="tablewrap"><table>
+              <thead><tr><th>Bölge</th><th>İlk</th><th>Son</th><th>Fark</th></tr></thead>
+              <tbody id="m-sum"></tbody>
+            </table></div>
+            <div class="panel" style="margin-top:14px">
+              <div class="chips" id="m-chips" role="group" aria-label="Bölge seç"></div>
+              <div class="lbl" id="m-chart-title"></div>
+              <div class="chart" id="m-chart"></div>
+            </div>
+            <div class="tablewrap"><table>
+              <thead><tr><th>Tarih</th><th>Girilen</th><th></th></tr></thead>
+              <tbody id="m-rows"></tbody>
+            </table></div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
@@ -848,8 +899,8 @@ h1{letter-spacing:.06em}
 
   var DEFAULT_NAMES = ['Bench Press', 'Squat', 'Deadlift', 'Overhead Press', 'Barbell Row', 'Lat Pulldown'];
 
-  var state = { sessions: [], weights: [], profile: {}, editWid: null, selectedId: null, tab: 'log', metric: 'e1rm', range: 'all', mapRange: 's', exKey: null, loaded: false };
-  var col = null, wcol = null, pcol = null, downloads = null, loadTimer = null, gotFresh = false, firstRendered = false, lastExampleCount = -1, curPts = [], curW = [];
+  var state = { sessions: [], weights: [], measures: [], mField: null, editMid: null, profile: {}, editWid: null, selectedId: null, tab: 'log', metric: 'e1rm', range: 'all', mapRange: 's', exKey: null, loaded: false };
+  var col = null, wcol = null, mcol = null, pcol = null, downloads = null, loadTimer = null, gotFresh = false, firstRendered = false, lastExampleCount = -1, curPts = [], curW = [];
   var dirty = new Set(), timers = {}, inflight = {}, again = {}, deleting = new Set(), openCfg = new Set();
 
   var byId = function (id) { return state.sessions.find(function (s) { return s.id === id; }); };
@@ -995,8 +1046,8 @@ h1{letter-spacing:.06em}
   }
   function renderAll() {
     keepFocus(function () {
-      renderTabs(); renderBanner(true); renderDatalist();
-      if (state.tab === 'log') { renderList(); renderCwk(); renderEditor(); } else if (state.tab === 'prog') { renderProgress(); renderCardioProg(); } else { renderBody(); renderProfile(); }
+      renderTabs(); renderBanner(true); renderDatalist(); renderBackupBar();
+      if (state.tab === 'log') { renderList(); renderCwk(); renderEditor(); } else if (state.tab === 'prog') { renderProgress(); renderCardioProg(); } else { renderBody(); renderMeasures(); renderProfile(); }
     });
   }
   function renderTabs() {
@@ -1203,7 +1254,7 @@ h1{letter-spacing:.06em}
     for (var t = min; t <= max + step / 1e6; t += step) ticks.push(+t.toFixed(6));
     return { min: min, max: max, ticks: ticks };
   }
-  function drawChart(pts, host, label) {
+  function drawChart(pts, host, label, unit) {
     if (!host) return;
     if (!pts.length) { host.innerHTML = ''; return; }
     var W = Math.max(host.clientWidth, 260), H = 230, m = { l: 46, r: 22, t: 28, b: 30 };
@@ -1226,7 +1277,7 @@ h1{letter-spacing:.06em}
       g += '<path class="ar" d="' + d + ' L' + X(last).toFixed(1) + ' ' + (m.t + ih) + ' L' + X(0).toFixed(1) + ' ' + (m.t + ih) + ' Z"/><path class="ln" d="' + d + '"/>';
     }
     pts.forEach(function (p, i) {
-      g += '<circle class="dot' + (i === last ? ' last' : '') + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (i === last ? 5 : 3.5) + '"><title>' + esc(p.label + ' · ' + fmt(p.v) + ' kg') + '</title></circle>';
+      g += '<circle class="dot' + (i === last ? ' last' : '') + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (i === last ? 5 : 3.5) + '"><title>' + esc(p.label + ' · ' + fmt(p.v) + ' ' + (unit || 'kg')) + '</title></circle>';
     });
     g += '<text class="val" x="' + X(last).toFixed(1) + '" y="' + (Y(pts[last].v) - 11).toFixed(1) + '" text-anchor="' + (pts.length === 1 ? 'middle' : 'end') + '">' + esc(fmt(pts[last].v)) + '</text>';
     host.innerHTML = '<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(label || '') + ' grafiği">' + g + '</svg>';
@@ -2091,7 +2142,7 @@ h1{letter-spacing:.06em}
   function resetWForm() {
     state.editWid = null;
     $('#w-date').value = isoToday(); $('#w-kg').value = ''; $('#w-note').value = '';
-    $('#w-formtitle').textContent = 'Yeni ölçüm'; $('#w-cancel').hidden = true; $('#w-msg').textContent = '';
+    $('#w-formtitle').textContent = 'Yeni kilo kaydı'; $('#w-cancel').hidden = true; $('#w-msg').textContent = '';
   }
   async function saveWeight() {
     if (!wcol) return;
@@ -2114,7 +2165,7 @@ h1{letter-spacing:.06em}
     if (!w) return;
     if (b.dataset.wact === 'edit') {
       state.editWid = id; $('#w-date').value = w.date; $('#w-kg').value = w.kg; $('#w-note').value = w.note;
-      $('#w-formtitle').textContent = 'Ölçümü düzenle'; $('#w-cancel').hidden = false; $('#w-msg').textContent = '';
+      $('#w-formtitle').textContent = 'Kaydı düzenle'; $('#w-cancel').hidden = false; $('#w-msg').textContent = '';
       $('#w-kg').focus(); $('#wform').scrollIntoView({ block: 'nearest' });
     } else if (b.dataset.wact === 'del') {
       if (!armed(b, 'Emin misin? Sil') || !wcol) return;
@@ -2131,7 +2182,136 @@ h1{letter-spacing:.06em}
     out.sort(function (a, b) { return a.date.localeCompare(b.date) || a.id.localeCompare(b.id); });
     state.weights = out;
     if (state.tab === 'body') renderBody();
+    renderBackupBar();
   }
+
+
+  /* ---------- vücut ölçüleri (cm) ---------- */
+  var MFIELDS = [
+    ['kolR', 'Sağ kol', 'up'], ['kolL', 'Sol kol', 'up'], ['gogus', 'Göğüs', 'up'], ['gogusAlt', 'Göğüs altı', 'flat'],
+    ['omuz', 'Omuz', 'up'], ['bel', 'Bel', 'down'], ['karin', 'Karın', 'down'], ['kalca', 'Kalça', 'flat'],
+    ['bacakR', 'Sağ üst bacak', 'up'], ['bacakL', 'Sol üst bacak', 'up'], ['baldir', 'Baldır', 'up'], ['yag', 'Yağ oranı', 'down']
+  ];
+  var mUnit = function (k) { return k === 'yag' ? '%' : 'cm'; };
+  var mRange = function (k) { return k === 'yag' ? [2, 60] : [10, 250]; };
+  var measureId = function (d) { return 'm' + d.replace(/-/g, ''); };
+  (function buildMGrid() {
+    $('#m-grid').innerHTML = MFIELDS.map(function (f) {
+      return '<label class="field"><span>' + esc(f[1]) + ' (' + mUnit(f[0]) + ')</span><input type="number" inputmode="decimal" step="any" data-mf="' + f[0] + '" placeholder="—"></label>';
+    }).join('');
+  })();
+  function onMSnap(snap) {
+    var out = [];
+    snap.docs.forEach(function (d) {
+      var x = d.data() || {}, v = {}, any = false;
+      if (typeof x.date !== 'string' || !parseISO(x.date) || !x.v || typeof x.v !== 'object') return;
+      MFIELDS.forEach(function (f) { var n = num(x.v[f[0]]); if (n !== null) { v[f[0]] = n; any = true; } });
+      if (any) out.push({ id: d.id, date: x.date, v: v, note: x.note || '' });
+    });
+    out.sort(function (a, b) { return a.date.localeCompare(b.date) || a.id.localeCompare(b.id); });
+    state.measures = out;
+    if (state.tab === 'body') renderMeasures();
+    renderBackupBar();
+  }
+  function renderMeasures() {
+    var m = state.measures, has = m.length > 0;
+    $('#m-empty').hidden = has; $('#m-data').hidden = !has;
+    if (!has) return;
+    var withData = MFIELDS.filter(function (f) { return m.some(function (r) { return r.v[f[0]] != null; }); });
+    if (!withData.some(function (f) { return f[0] === state.mField; })) state.mField = withData[0][0];
+    $('#m-sum').innerHTML = withData.map(function (f) {
+      var k = f[0], rs = m.filter(function (r) { return r.v[k] != null; }), a = rs[0], b = rs[rs.length - 1], u = mUnit(k), diff = '—';
+      if (rs.length > 1) {
+        var d = b.v[k] - a.v[k], good = f[2] === 'flat' ? 'flat' : ((f[2] === 'up') === (d > 0) ? 'up' : 'down');
+        if (Math.abs(d) < 0.05) good = 'flat';
+        diff = '<span class="pill ' + good + '">' + sgn(d) + ' ' + u + '</span>';
+      }
+      return '<tr><td>' + esc(f[1]) + '</td><td>' + fmt(a.v[k]) + ' ' + u + '<br><span class="muted">' + esc(labelShort(a.date)) + '</span></td><td>' + (rs.length > 1 ? fmt(b.v[k]) + ' ' + u + '<br><span class="muted">' + esc(labelShort(b.date)) + '</span>' : '—') + '</td><td>' + diff + '</td></tr>';
+    }).join('');
+    $('#m-chips').innerHTML = withData.map(function (f) {
+      return '<button type="button" class="chip" data-mfield="' + f[0] + '" aria-pressed="' + (f[0] === state.mField) + '">' + esc(f[1]) + '</button>';
+    }).join('');
+    var fk = state.mField, fl = MFIELDS.filter(function (f) { return f[0] === fk; })[0];
+    $('#m-chart-title').textContent = fl[1] + ' (' + mUnit(fk) + ')';
+    drawChart(m.filter(function (r) { return r.v[fk] != null; }).map(function (r) { return { label: labelShort(r.date), v: r.v[fk] }; }), $('#m-chart'), fl[1], mUnit(fk));
+    $('#m-rows').innerHTML = m.slice().reverse().map(function (r) {
+      var n = Object.keys(r.v).length;
+      return '<tr><td>' + esc(dYear.format(parseISO(r.date))) + '</td><td class="wrap">' + n + ' ölçü' + (r.note ? ' · ' + esc(r.note) : '') + '</td>' +
+        '<td class="acts"><div class="macts"><button type="button" class="btn small" data-mact="edit" data-mid="' + esc(r.id) + '">Düzenle</button><button type="button" class="btn small danger" data-mact="del" data-mid="' + esc(r.id) + '">Sil</button></div></td></tr>';
+    }).join('');
+  }
+  function resetMForm() {
+    state.editMid = null; $('#m-date').value = isoToday(); $('#m-note').value = '';
+    document.querySelectorAll('#m-grid input').forEach(function (i) { i.value = ''; });
+    $('#m-formtitle').textContent = 'Yeni ölçü kaydı'; $('#m-cancel').hidden = true; $('#m-msg').textContent = '';
+  }
+  async function saveMeasure() {
+    if (!mcol) return;
+    var date = $('#m-date').value, note = $('#m-note').value.trim(), msg = $('#m-msg'), v = {}, bad = null;
+    if (!parseISO(date)) { msg.textContent = 'Geçerli bir tarih seç.'; return; }
+    document.querySelectorAll('#m-grid input').forEach(function (i) {
+      var raw = i.value.trim(); if (raw === '') return;
+      var k = i.dataset.mf, n = toNum(raw), r = mRange(k);
+      if (n === null || n < r[0] || n > r[1]) { if (!bad) bad = k; return; }
+      v[k] = n;
+    });
+    if (bad) { var bf = MFIELDS.filter(function (f) { return f[0] === bad; })[0]; msg.textContent = bf[1] + ' için ' + mRange(bad)[0] + ' ile ' + mRange(bad)[1] + ' arasında bir değer gir.'; return; }
+    if (!Object.keys(v).length) { msg.textContent = 'En az bir ölçü yaz.'; return; }
+    msg.textContent = ''; setStatus('saving');
+    var id = measureId(date), old = state.editMid;
+    try {
+      await mcol.doc(id).set({ date: date, v: v, note: note });
+      if (old && old !== id) await mcol.doc(old).delete();
+      resetMForm(); setStatus('saved');
+    } catch (e) { setStatus('error', e); msg.textContent = 'Kaydedilemedi. Bir süre sonra tekrar dene.'; }
+  }
+  $('#mform').addEventListener('submit', function (e) { e.preventDefault(); saveMeasure(); });
+  $('#m-cancel').addEventListener('click', resetMForm);
+  $('#m-chips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-mfield]'); if (!b) return;
+    state.mField = b.dataset.mfield; renderMeasures();
+  });
+  $('#m-rows').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-mact]'); if (!b) return;
+    var id = b.dataset.mid, r = state.measures.find(function (x) { return x.id === id; });
+    if (!r) return;
+    if (b.dataset.mact === 'edit') {
+      state.editMid = id; $('#m-date').value = r.date; $('#m-note').value = r.note;
+      document.querySelectorAll('#m-grid input').forEach(function (i) { i.value = r.v[i.dataset.mf] != null ? r.v[i.dataset.mf] : ''; });
+      $('#m-formtitle').textContent = 'Kaydı düzenle'; $('#m-cancel').hidden = false; $('#m-msg').textContent = '';
+      $('#mform').scrollIntoView({ block: 'nearest' });
+    } else if (b.dataset.mact === 'del') {
+      if (!armed(b, 'Emin misin? Sil') || !mcol) return;
+      setStatus('saving');
+      mcol.doc(id).delete().then(function () { if (state.editMid === id) resetMForm(); setStatus('saved'); }, function (err) { setStatus('error', err); });
+    }
+  });
+
+  /* ---------- yedek hatırlatması ---------- */
+  var BK_KEY = 'antrenman-defteri-meta:lastbackup', BK_SNOOZE = 'antrenman-defteri-meta:bksnooze';
+  function metaGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function metaSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function renderBackupBar() {
+    var last = metaGet(BK_KEY); if (last && !parseISO(last)) last = null;
+    var lb = $('#bk-last'); if (lb) lb.textContent = last ? 'Son yedek: ' + dYear.format(parseISO(last)) : '';
+    var bar = $('#bk-banner'); if (!bar) return;
+    var real = state.sessions.filter(function (s) { return !s.example; });
+    var fresh = last ? real.filter(function (s) { return s.date > last; }).length + state.weights.filter(function (x) { return x.date > last; }).length + state.measures.filter(function (x) { return x.date > last; }).length : real.length + state.weights.length + state.measures.length;
+    var days = last ? dayDiff(isoToday(), last) : null, snooze = metaGet(BK_SNOOZE), msg = '';
+    if (!state.loaded || !real.length && !state.weights.length && !state.measures.length) { bar.hidden = true; return; }
+    if (snooze && parseISO(snooze) && snooze >= isoToday()) { bar.hidden = true; return; }
+    if (!last) msg = 'Henüz hiç yedek almadın. Kayıtların yalnızca bu tarayıcıda duruyor, tarayıcı verisi silinirse kaybolur.';
+    else if (fresh > 0 && (days >= 14 || fresh >= 10)) msg = 'Son yedeğin ' + days + ' gün önce, o zamandan beri ' + fresh + ' yeni kayıt girdin.';
+    if (!msg) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.innerHTML = '<span></span><button type="button" class="btn small primary" data-bk="now">Yedek indir</button><button type="button" class="btn small" data-bk="later">3 gün sonra hatırlat</button>';
+    bar.firstChild.textContent = msg;
+  }
+  $('#bk-banner').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-bk]'); if (!b) return;
+    if (b.dataset.bk === 'now') { var bb = $('#backup'); if (bb && !bb.hidden) bb.click(); else showNotice('Yedek bu görünümde indirilemiyor.'); }
+    else { var d = new Date(); d.setDate(d.getDate() + 3); metaSet(BK_SNOOZE, isoOf(d)); renderBackupBar(); }
+  });
 
   /* ---------- yedek ---------- */
   function flash(t) {
@@ -2145,14 +2325,15 @@ h1{letter-spacing:.06em}
       uygulama: 'Antrenman Defteri', yedekTarihi: new Date().toISOString(),
       antrenmanlar: state.sessions.map(function (s) { var p = payload(s); p.id = s.id; return p; }),
       vucutAgirligi: state.weights.map(function (w) { return { id: w.id, date: w.date, kg: w.kg, note: w.note }; }),
+      olculer: state.measures.map(function (x) { return { id: x.id, date: x.date, v: x.v, note: x.note }; }),
       profil: state.profile || {}
     };
     try {
       await downloads.save({ filename: 'antrenman-defteri-yedek-' + isoToday() + '.json', data: JSON.stringify(data, null, 2) });
-      flash('Yedek hazır');
+      metaSet(BK_KEY, isoToday()); renderBackupBar(); flash('Yedek hazır');
     } catch (e) { if (!e || e.code !== 'declined') flash('Yedek indirilemedi'); }
   });
-  resetWForm();
+  resetWForm(); resetMForm();
 
   /* ---------- veri deposu ---------- */
   function onSnap(snap) {
@@ -2185,6 +2366,8 @@ h1{letter-spacing:.06em}
     $('#new-session').disabled = false;
     wcol = db.collection('bodyweight');
     $('#w-save').disabled = false;
+    mcol = db.collection('measures'); $('#m-save').disabled = false;
+    mcol.onSnapshot(onMSnap, function () {});
     pcol = db.collection('profile'); $('#p-save').disabled = false; $('#p-recalc').disabled = false;
     pcol.onSnapshot(onPSnap, function () {});
     if (downloads) $('#backup').hidden = false;
@@ -2213,9 +2396,9 @@ h1{letter-spacing:.06em}
     r.onerror = function () { say('Dosya okunamadı. Dosyayı tekrar seçmeyi dene.', true); };
     r.onload = function () {
       var d; try { d = JSON.parse(String(r.result)); } catch (e) { say('Bu dosya okunamadı. Antrenman Defteri yedeği (.json) olmalı.', true); return; }
-      var na = Array.isArray(d && d.antrenmanlar) ? d.antrenmanlar.length : 0, nw = Array.isArray(d && d.vucutAgirligi) ? d.vucutAgirligi.length : 0;
-      if (!na && !nw) { say('Dosyada antrenman ya da kilo kaydı bulunamadı.', true); return; }
-      try { var res = window.__importBackup(d); say(res.sessions + ' antrenman ve ' + res.weights + ' kilo kaydı yüklendi. Aynı kimlikli kayıtlar güncellendi, diğer kayıtların korundu.', false); }
+      var na = Array.isArray(d && d.antrenmanlar) ? d.antrenmanlar.length : 0, nw = Array.isArray(d && d.vucutAgirligi) ? d.vucutAgirligi.length : 0, nm0 = Array.isArray(d && d.olculer) ? d.olculer.length : 0;
+      if (!na && !nw && !nm0) { say('Dosyada antrenman, kilo ya da ölçü kaydı bulunamadı.', true); return; }
+      try { var res = window.__importBackup(d); say(res.sessions + ' antrenman, ' + res.weights + ' kilo ve ' + res.measures + ' ölçü kaydı yüklendi. Aynı kimlikli kayıtlar güncellendi, diğer kayıtların korundu.', false); }
       catch (e) { say('Yükleme sırasında hata oldu: ' + (e && e.message ? e.message : 'bilinmeyen'), true); }
     };
     r.readAsText(f);
